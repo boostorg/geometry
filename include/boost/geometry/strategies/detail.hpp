@@ -49,6 +49,7 @@ struct umbrella_strategy : buffer_corner
 {
     // Certified side and contact predicates agree on exact collinearity.
     static constexpr bool exact_predicates = false;
+    static constexpr bool assumes_simplicity = false;
     static constexpr bool supports_direct_crossings = false;
     // Search padding and signed-measure equality, independent of clustering.
     static constexpr bool uses_overlay_tolerance = true;

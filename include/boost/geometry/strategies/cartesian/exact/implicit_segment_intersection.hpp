@@ -191,7 +191,7 @@ public:
 #endif
         using policy = policies::relate::segments_intersection_policy<segment_intersection_result<OperationTypes>>;
         using selected = segment_endpoint_policy<policy, coordinate>;
-        auto const compute = [&] { return cartesian_segment_events::classify<selected>(p0, p1, q0, q1,
+        auto const compute = [&] { return cartesian_segment_events::classify<false, selected>(p0, p1, q0, q1,
             [](auto const& a, auto const& b, auto const& p) { return operation_orientation<OperationTypes>(a, b, p); },
             [](auto const& a, auto const& b) { return operation_equal<OperationTypes>(a, b); },
             [&](auto const&, auto const&)
