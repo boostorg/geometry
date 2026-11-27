@@ -420,14 +420,9 @@ struct buffered_piece_collection
 
         {
             // Calculate the turns
-            piece_turn_visitor
-                <
-                    piece_vector_type,
-                    buffered_ring_collection<buffered_ring<Ring> >,
-                    turn_vector_type,
-                    Strategy
-                > visitor(m_pieces, offsetted_rings, m_turns,
-                          m_strategy);
+            auto const section_strategy = m_strategy.section();
+            piece_turn_visitor visitor(m_pieces, offsetted_rings, m_turns,
+                                       m_strategy, section_strategy);
 
             detail::sectionalize::enlarge_sections(monotonic_sections, m_strategy);
 
@@ -902,7 +897,7 @@ struct buffered_piece_collection
 
     inline void handle_colocations()
     {
-        detail::overlay::handle_colocations(m_turns, m_clusters);
+        detail::overlay::handle_colocations(m_turns, m_clusters, m_strategy);
     }
 
     template <typename Visitor>

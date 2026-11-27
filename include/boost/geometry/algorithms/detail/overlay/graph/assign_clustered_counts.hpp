@@ -10,15 +10,15 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_ASSIGN_CLUSTERED_COUNTS_HPP
 
 #include <boost/geometry/algorithms/detail/position_code.hpp>
-#include <boost/geometry/algorithms/detail/overlay/approximately_equals.hpp>
+#include <boost/geometry/strategies/detail/topology.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
-#include <boost/geometry/algorithms/detail/overlay/get_distance_measure.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/clustered_difference_paths.hpp>
 
+#include <array>
 #include <set>
 #include <map>
 
@@ -105,11 +105,6 @@ struct clustered_count_handler
 {
     using point_type = typename Turns::value_type::point_type;
     using connection_map_type = std::map<connection_key, connection_properties<point_type>>;
-    using ct_type = typename geometry::select_most_precise
-        <
-            geometry::coordinate_type_t<point_type>,
-            double
-        >::type;
 
     clustered_count_handler(Geometry1 const& m_geometry1, Geometry2 const& m_geometry2,
         Turns& m_turns, Clusters& clusters,
@@ -120,7 +115,7 @@ struct clustered_count_handler
         , m_clusters(clusters)
         , m_intersection_strategy(strategy)
         , m_side_strategy(m_intersection_strategy.side())
-        , m_difference_paths(m_geometry1, m_geometry2, m_turns)
+        , m_difference_paths(m_geometry1, m_geometry2, m_turns, m_intersection_strategy)
     {}
 
     // Walks over a ring to get the point after the turn.
@@ -130,9 +125,7 @@ struct clustered_count_handler
     bool get_segment_points(Operation const& op, point_type const& point_turn,
         point_type& point_from, point_type& point_to)
     {
-        // Use the coordinate type, but if it is too small (e.g. std::int16), use a double
-        static const ct_type tolerance
-            = common_approximately_equals_epsilon_multiplier<ct_type>::value();
+        auto const& topology = strategies::detail::get_topology(m_intersection_strategy);
 
         // For a defensive check.
         constexpr int max_iterations = 10;
@@ -142,14 +135,14 @@ struct clustered_count_handler
         {
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, from_offset--, point_from);
-        } while (approximately_equals(point_from, point_turn, tolerance) && from_offset > -max_iterations);
+        } while (topology.same_direction_point(point_from, point_turn) && from_offset > -max_iterations);
 
         int to_offset = 1;
         do
         {
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, to_offset++, point_to);
-        } while (approximately_equals(point_to, point_turn, tolerance) && to_offset < max_iterations);
+        } while (topology.same_direction_point(point_to, point_turn) && to_offset < max_iterations);
 
         return from_offset < -1 || to_offset > 2;
     }
@@ -266,8 +259,8 @@ struct clustered_count_handler
         }
     }
 
-    auto get_zone_counts(std::vector<connection_item<point_type>> const& item_vector,
-        std::size_t rank_size)
+    auto get_zone_counts_scan(std::vector<connection_item<point_type>> const& item_vector,
+        std::size_t rank_size) const
     {
         std::size_t const vector_size = item_vector.size();
         auto get_next_item = [&vector_size](std::size_t counter)
@@ -322,6 +315,62 @@ struct clustered_count_handler
         }
 
         return zone_counts;
+    }
+
+    auto get_zone_counts(std::vector<connection_item<point_type>> const& items,
+        std::size_t rank_size) const
+    {
+        if (OverlayType == overlay_buffer || OverlayType == overlay_dissolve)
+        {
+            return get_zone_counts_scan(items, rank_size);
+        }
+
+        // A backwards walk sees the next outgoing connection of each source.
+        // Seed it with the first such connection to handle cyclic wraparound.
+        std::array<std::size_t, 2> outgoing{{rank_size, rank_size}};
+        for (auto const& item : items)
+        {
+            auto const source = item.key.seg_id.source_index;
+            if (source < 0 || source > 1)
+            {
+                return get_zone_counts_scan(items, rank_size);
+            }
+            if (item.key.connection == connection_type::outgoing
+                && outgoing[source] == rank_size)
+            {
+                outgoing[source] = item.properties.rank;
+            }
+        }
+
+        std::vector<std::size_t> counts(rank_size, 0);
+        std::size_t winding = 0;
+        for (auto it = items.rbegin(); it != items.rend(); ++it)
+        {
+            auto& next = outgoing[it->key.seg_id.source_index];
+            auto const rank = it->properties.rank;
+            if (it->key.connection == connection_type::outgoing)
+            {
+                next = rank;
+            }
+            else if (it->key.connection == connection_type::incoming)
+            {
+                if (next == rank_size)
+                {
+                    // Retain the defensive behavior for an incomplete cluster.
+                    return get_zone_counts_scan(items, rank_size);
+                }
+                // Modular differences become nonnegative counts after the
+                // prefix sum. A wrap contributes to the initial winding.
+                ++counts[rank];
+                --counts[next];
+                winding += next < rank;
+            }
+        }
+        for (auto& count : counts)
+        {
+            count = (winding += count);
+        }
+        return counts;
     }
 
     void assign_zone_counts(std::vector<connection_item<point_type>>& item_vector,
@@ -389,9 +438,9 @@ struct clustered_count_handler
 
             // Precise measurement, not from the turn, but over the whole intersecting segment.
             // If it is positive (on the left side), it is a spike.
-            auto const dm = get_distance_measure(current.opposite_point, current.point, next.point,
-                m_intersection_strategy);
-            if (dm.measure <= 0)
+            int const side = strategies::detail::get_topology(m_intersection_strategy)
+                .side_measure_sign(current.opposite_point, current.point, next.point);
+            if (side <= 0)
             {
                 continue;
             }

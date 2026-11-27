@@ -15,8 +15,7 @@
 
 
 #include <boost/geometry/core/coordinate_type.hpp>
-#include <boost/geometry/algorithms/detail/disjoint/box_box.hpp>
-#include <boost/geometry/algorithms/expand.hpp>
+#include <boost/geometry/strategies/detail/section_search.hpp>
 
 
 namespace boost { namespace geometry
@@ -37,7 +36,7 @@ struct get_section_box
     inline void apply(Box& total, Section const& section) const
     {
         assert_coordinate_type_equal(total, section.bounding_box);
-        geometry::expand(total, section.bounding_box, m_strategy);
+        strategies::detail::section_search<Strategy, Box>{m_strategy}.merge(total, section.bounding_box);
     }
 
     Strategy const& m_strategy;
@@ -54,8 +53,7 @@ struct overlaps_section_box
     inline bool apply(Box const& box, Section const& section) const
     {
         assert_coordinate_type_equal(box, section.bounding_box);
-        return ! detail::disjoint::disjoint_box_box(box, section.bounding_box,
-                                                    m_strategy);
+        return strategies::detail::section_search<Strategy, Box>{m_strategy}.may_overlap(box, section.bounding_box);
     }
 
     Strategy const& m_strategy;

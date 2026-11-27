@@ -20,6 +20,7 @@
 #include <boost/geometry/algorithms/is_valid.hpp>
 
 #include <boost/geometry/strategies/strategies.hpp>
+#include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/geometries/geometries.hpp>
 #include <boost/geometry/util/condition.hpp>
 
@@ -61,7 +62,7 @@ void do_test(std::string const& case_id,
     }
 
     cluster_type clusters;
-    bg::detail::overlay::get_clusters(turns, clusters);
+    bg::detail::overlay::get_clusters(turns, clusters, bg::strategies::relate::cartesian<>{});
     BOOST_CHECK_MESSAGE(expected_cluster_count == clusters.size(),
                         "Case: " << case_id
                         << " ctype: " << string_from_type<coor_type>::name()

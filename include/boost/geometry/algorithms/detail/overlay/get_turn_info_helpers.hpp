@@ -14,11 +14,17 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURN_INFO_HELPERS_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURN_INFO_HELPERS_HPP
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
+#include <type_traits>
+#include <utility>
+
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
+
+#include <boost/geometry/strategies/detail/direction_code.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_info.hpp>
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/policies/relate/intersection_policy.hpp>
 #include <boost/geometry/strategies/intersection_result.hpp>
+#include <boost/geometry/strategies/detail/segment_contacts.hpp>
 
 namespace boost { namespace geometry {
 
@@ -26,6 +32,32 @@ namespace boost { namespace geometry {
 namespace detail { namespace overlay {
 
 enum turn_position { position_middle, position_front, position_back };
+
+template <typename Result, typename = void>
+struct contact_points { using type = Result; };
+
+template <typename Result>
+struct contact_points<Result, std::void_t<typename Result::intersection_points_type>>
+{ using type = typename Result::intersection_points_type; };
+
+template <typename Policy, typename Strategy, typename A, typename B>
+auto segment_contacts(Strategy const& strategy, A const& a, B const& b)
+{
+    using points = typename contact_points<typename Policy::return_type>::type;
+    auto const contacts = [&](auto const& s) -> decltype(s.template segments<typename points::point_type>().contacts(a, b))
+    { return s.template segments<typename points::point_type>().contacts(a, b); };
+    if constexpr (std::is_invocable_v<decltype(contacts), Strategy const&>)
+    {
+        if constexpr (std::is_same_v<points, typename Policy::return_type>)
+            return contacts(strategy).data.intersection_points;
+        else
+            return contacts(strategy);
+    }
+    else
+    {
+        return strategy.relate().apply(a.subrange, b.subrange, Policy());
+    }
+}
 
 template <typename Point, typename SegmentRatio>
 struct turn_operation_linear
@@ -89,16 +121,16 @@ struct side_calculator
     UniqueSubRange2 const& m_range_q;
 };
 
-template
-<
-    typename UniqueSubRange1, typename UniqueSubRange2,
-    typename TurnPoint, typename UmbrellaStrategy
->
+template <typename A, typename B, typename TurnPoint, typename UmbrellaStrategy>
 class intersection_info_base
 {
+    using UniqueSubRange1 = std::decay_t<decltype(std::declval<A const&>().subrange)>;
+    using UniqueSubRange2 = std::decay_t<decltype(std::declval<B const&>().subrange)>;
+
 public:
 
-    using intersection_point_type = segment_intersection_points<TurnPoint>;
+    using intersection_point_type = typename strategies::relate::services::intersection_result_type
+        <UmbrellaStrategy, TurnPoint>::type;
     using intersection_policy_type = policies::relate::segments_intersection_policy
         <
             intersection_point_type
@@ -116,15 +148,14 @@ public:
             UniqueSubRange2, UniqueSubRange1, UmbrellaStrategy
         >;
 
-    intersection_info_base(UniqueSubRange1 const& range_p,
-                           UniqueSubRange2 const& range_q,
+    intersection_info_base(A const& a,
+                           B const& b,
                            UmbrellaStrategy const& umbrella_strategy)
-        : m_range_p(range_p)
-        , m_range_q(range_q)
-        , m_side_calc(range_p, range_q, umbrella_strategy)
-        , m_swapped_side_calc(range_q, range_p, umbrella_strategy)
-        , m_result(umbrella_strategy.relate()
-                        .apply(range_p, range_q, intersection_policy_type()))
+        : m_range_p(a.subrange)
+        , m_range_q(b.subrange)
+        , m_side_calc(m_range_p, m_range_q, umbrella_strategy)
+        , m_swapped_side_calc(m_range_q, m_range_p, umbrella_strategy)
+        , m_result(segment_contacts<intersection_policy_type>(umbrella_strategy, a, b))
     {}
 
     inline bool p_is_last_segment() const { return m_range_p.is_last_segment(); }
@@ -154,22 +185,16 @@ private :
     swapped_side_calculator_type m_swapped_side_calc;
 
 protected :
-    result_type m_result;
+    decltype(segment_contacts<intersection_policy_type>(std::declval<UmbrellaStrategy const&>(),
+        std::declval<A const&>(), std::declval<B const&>())) m_result;
 };
 
 
-template
-<
-    typename UniqueSubRange1, typename UniqueSubRange2,
-    typename TurnPoint,
-    typename UmbrellaStrategy
->
+template <typename A, typename B, typename TurnPoint, typename UmbrellaStrategy>
 class intersection_info
-    : public intersection_info_base<UniqueSubRange1, UniqueSubRange2,
-        TurnPoint, UmbrellaStrategy>
+    : public intersection_info_base<A, B, TurnPoint, UmbrellaStrategy>
 {
-    using base = intersection_info_base<UniqueSubRange1, UniqueSubRange2,
-        TurnPoint, UmbrellaStrategy>;
+    using base = intersection_info_base<A, B, TurnPoint, UmbrellaStrategy>;
 
 public:
 
@@ -181,16 +206,16 @@ public:
     using i_info_type = typename result_type::intersection_points_type;
     using d_info_type = typename result_type::direction_type;
 
-    intersection_info(UniqueSubRange1 const& range_p,
-                      UniqueSubRange2 const& range_q,
+    intersection_info(A const& a,
+                      B const& b,
                       UmbrellaStrategy const& umbrella_strategy)
-        : base(range_p, range_q, umbrella_strategy)
+        : base(a, b, umbrella_strategy)
         , m_umbrella_strategy(umbrella_strategy)
     {}
 
-    inline result_type const& result() const { return base::m_result; }
-    inline i_info_type const& i_info() const { return base::m_result.intersection_points; }
-    inline d_info_type const& d_info() const { return base::m_result.direction; }
+    inline result_type const& result() const { return strategies::detail::contact_data(base::m_result); }
+    inline i_info_type const& i_info() const { return result().intersection_points; }
+    inline d_info_type const& d_info() const { return result().direction; }
 
     // TODO: it's more like is_spike_ip_p
     inline bool is_spike_p() const
@@ -220,7 +245,8 @@ public:
                 {
                     // qk is collinear with both p1 and p2,
                     // verify if pk goes backwards w.r.t. pi/pj
-                    return direction_code<cs_tag>(base::rpi(), base::rpj(), base::rpk()) == -1;
+                    return strategies::detail::direction_code(base::rpi(), base::rpj(), base::rpk(),
+                                                            m_umbrella_strategy) == -1;
                 }
 
                 // qk is at opposite side of p1/p2, therefore
@@ -256,7 +282,8 @@ public:
             {
                 if (pk_q1 == 0)
                 {
-                    return direction_code<cs_tag>(base::rqi(), base::rqj(), base::rqk()) == -1;
+                    return strategies::detail::direction_code(base::rqi(), base::rqj(), base::rqk(),
+                                                            m_umbrella_strategy) == -1;
                 }
 
                 return true;

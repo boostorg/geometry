@@ -112,9 +112,10 @@ void discard_duplicate_start_turns(Turns& turns,
 
     for (auto& turn : turns)
     {
-        // Any turn which "crosses" does not have a corresponding turn.
-        // Also avoid comparing "start" with itself
-        if (turn.method == method_crosses || turn.method == method_start)
+        // Unclustered turns have no evidence of colocation. Crossings have
+        // no corresponding start turn, and start turns are not compared.
+        if (! turn.is_clustered()
+            || turn.method == method_crosses || turn.method == method_start)
         {
             continue;
         }

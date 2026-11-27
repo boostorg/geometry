@@ -12,6 +12,9 @@
 
 
 #include <boost/geometry/core/cs.hpp>
+#include <boost/geometry/strategies/detail/buffer_corner.hpp>
+#include <boost/geometry/strategies/detail/section.hpp>
+#include <boost/geometry/strategies/detail/topology.hpp>
 #include <boost/geometry/strategies/geographic/parameters.hpp>
 #include <boost/geometry/strategies/spherical/get_radius.hpp>
 #include <boost/geometry/srs/sphere.hpp>
@@ -32,7 +35,11 @@ namespace detail
 {
 
 
-struct umbrella_strategy {};
+struct umbrella_strategy : buffer_corner
+{
+    static section_with_tolerance section() { return {}; }
+    static legacy_clustering clustering() { return {}; }
+};
 
 
 struct not_implemented {};
@@ -61,6 +68,9 @@ protected:
 
 public:
     using cs_tag = spherical_tag;
+    using umbrella_strategy::clustering;
+    using umbrella_strategy::corner_intersection;
+    using umbrella_strategy::section;
 
     spherical_base()
         : m_radius(1.0)
@@ -96,6 +106,9 @@ protected:
 
 public:
     using cs_tag = spherical_tag;
+    using umbrella_strategy::clustering;
+    using umbrella_strategy::corner_intersection;
+    using umbrella_strategy::section;
 
     srs::sphere<radius_type> model() const
     {
@@ -114,6 +127,9 @@ class geographic_base : umbrella_strategy
 {
 public:
     using cs_tag = geographic_tag;
+    using umbrella_strategy::clustering;
+    using umbrella_strategy::corner_intersection;
+    using umbrella_strategy::section;
 
     geographic_base()
         : m_spheroid()

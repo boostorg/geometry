@@ -23,6 +23,8 @@
 #include <boost/geometry/algorithms/make.hpp>
 
 #include <boost/geometry/geometries/point_xy.hpp>
+#include <boost/geometry/geometries/segment.hpp>
+#include <boost/geometry/views/detail/oriented_edge.hpp>
 
 #if defined(TEST_WITH_SVG)
 #  include <boost/geometry/io/svg/svg_mapper.hpp>
@@ -89,10 +91,13 @@ void test_with_point(std::string const& caseid,
     strategy_type strategy;
     sub_range_from_points<P> sub_range_p(pi, pj, pk);
     sub_range_from_points<P> sub_range_q(qi, qj, qk);
+    bg::model::referring_segment<P const> const segment_p(pi, pj), segment_q(qi, qj);
     bg::detail::overlay::get_turn_info
         <
             bg::detail::overlay::assign_null_policy
-        >::apply(sub_range_p, sub_range_q, model, strategy, std::back_inserter(info));
+        >::apply(bg::detail::make_oriented_edge<false>(sub_range_p, segment_p, 0),
+                 bg::detail::make_oriented_edge<false>(sub_range_q, segment_q, 0),
+                 model, strategy, std::back_inserter(info));
 
     if (info.size() == 0)
     {
