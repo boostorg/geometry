@@ -289,18 +289,6 @@ bool matching_boundary(A const& a, B const& b, Strategy const& strategy)
 }
 
 template <typename Geometry1, typename Geometry2, typename Strategy>
-auto areal_can_match(Geometry1 const& a, Geometry2 const& b, Strategy const& strategy, int)
-    -> decltype(strategy.areal_equality().bounds_match(a, b), bool())
-{
-    auto const filter = strategy.areal_equality();
-    return filter.bounds_match(a, b) && filter.area_can_match(a, b);
-}
-
-template <typename Geometry1, typename Geometry2, typename Strategy>
-bool areal_can_match(Geometry1 const&, Geometry2 const&, Strategy const&, long)
-{ return true; }
-
-template <typename Geometry1, typename Geometry2, typename Strategy>
 bool equals_areal_exact(Geometry1 const& a, Geometry2 const& b, Strategy const& strategy)
 {
     if (geometry::is_empty(a) || geometry::is_empty(b))
@@ -309,7 +297,8 @@ bool equals_areal_exact(Geometry1 const& a, Geometry2 const& b, Strategy const& 
     // disprove equality. Different exact envelopes do.
     if (matching_boundary(a, b, strategy))
         return true;
-    return areal_can_match(a, b, strategy, 0)
+    auto const filter = strategy.areal_equality();
+    return filter.bounds_match(a, b) && filter.area_can_match(a, b)
         && equals_by_relate<Geometry1, Geometry2>::apply(a, b, strategy);
 }
 
