@@ -14,6 +14,7 @@
 #include <boost/geometry/algorithms/detail/overlay/output_conversion.hpp>
 #include <boost/geometry/strategies/detail/point_location.hpp>
 #include <boost/geometry/strategies/detail/segment_contacts.hpp>
+#include <boost/geometry/strategies/cartesian/exact/ring_topology_strategy.hpp>
 #include <boost/geometry/strategies/detail/section.hpp>
 #include <boost/geometry/strategies/distance/cartesian.hpp>
 #include <boost/geometry/strategies/relate/intersection_types.hpp>
@@ -90,6 +91,11 @@ public:
     static auto points() { return clustering(); }
     auto location() const { return strategies::detail::point_location<simple_cartesian_strategy>{*this}; }
     static auto output() { return strategies::detail::identity_output{}; }
+    static auto ring_topology()
+    {
+        using predicates = strategies::detail::simple_cartesian::ring_predicates<CalculationType>;
+        return strategies::detail::exact_cartesian::cartesian_ring_topology<void, void, predicates, predicates>{};
+    }
     template <typename Point>
     auto segments() const
     { return strategies::detail::cartesian_segment_topology<simple_cartesian_strategy, Point>{*this}; }
