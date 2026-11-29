@@ -25,7 +25,6 @@
 #include <boost/geometry/algorithms/detail/disjoint/box_box.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turn_info.hpp>
-#include <boost/geometry/algorithms/detail/sections/section_functions.hpp>
 #include <boost/geometry/algorithms/detail/buffer/buffer_policies.hpp>
 
 
@@ -158,9 +157,8 @@ class piece_turn_visitor
     {
         for(; it_begin != it_beyond
                 && it_begin + 1 != it_beyond
-                && detail::section::preceding<Dimension>(dir, *(it_begin + 1),
-                                                         this_bounding_box,
-                                                         other_bounding_box);
+                && m_strategy.section().template preceding<Dimension>(
+                    dir, *(it_begin + 1), this_bounding_box, other_bounding_box);
             ++it_begin, index++)
         {}
     }
@@ -174,8 +172,8 @@ class piece_turn_visitor
             && it_beyond - 1 != it_begin
             && it_beyond - 2 != it_begin)
         {
-            if (detail::section::exceeding<Dimension>(dir, *(it_beyond - 2),
-                        this_bounding_box, other_bounding_box))
+            if (m_strategy.section().template preceding<Dimension>(
+                    -dir, *(it_beyond - 2), this_bounding_box, other_bounding_box))
             {
                 --it_beyond;
             }

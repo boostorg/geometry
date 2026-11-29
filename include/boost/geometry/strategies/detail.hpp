@@ -14,11 +14,13 @@
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/strategies/detail/box_intersection.hpp>
 #include <boost/geometry/strategies/detail/box_topology.hpp>
+#include <boost/geometry/strategies/detail/section.hpp>
 #include <boost/geometry/strategies/geographic/parameters.hpp>
 #include <boost/geometry/strategies/spherical/get_radius.hpp>
 #include <boost/geometry/srs/sphere.hpp>
 #include <boost/geometry/srs/spheroid.hpp>
 #include <boost/geometry/util/type_traits.hpp>
+#include <boost/geometry/util/expand_by_epsilon.hpp>
 
 
 namespace boost { namespace geometry
@@ -38,6 +40,10 @@ struct umbrella_strategy
 {
     static coordinate_box_intersection box_intersection() { return {}; }
     static coordinate_box_topology box_topology() { return {}; }
+    static section_with_tolerance section() { return {}; }
+
+    template <typename Box>
+    static void expand_search_envelope(Box& box) { geometry::detail::expand_by_epsilon(box); }
 };
 
 
@@ -69,6 +75,8 @@ public:
     using cs_tag = spherical_tag;
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
+    using umbrella_strategy::section;
+    using umbrella_strategy::expand_search_envelope;
 
     spherical_base()
         : m_radius(1.0)
@@ -106,6 +114,8 @@ public:
     using cs_tag = spherical_tag;
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
+    using umbrella_strategy::section;
+    using umbrella_strategy::expand_search_envelope;
 
     srs::sphere<radius_type> model() const
     {
@@ -126,6 +136,8 @@ public:
     using cs_tag = geographic_tag;
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
+    using umbrella_strategy::section;
+    using umbrella_strategy::expand_search_envelope;
 
     geographic_base()
         : m_spheroid()

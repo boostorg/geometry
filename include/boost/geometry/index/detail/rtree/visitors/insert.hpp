@@ -22,7 +22,7 @@
 
 #include <boost/container/static_vector.hpp>
 
-#include <boost/geometry/algorithms/detail/expand_by_epsilon.hpp>
+#include <boost/geometry/util/expand_by_epsilon.hpp>
 #include <boost/geometry/core/static_assert.hpp>
 
 #include <boost/geometry/index/detail/algorithms/bounds.hpp>
