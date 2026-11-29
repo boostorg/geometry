@@ -62,7 +62,7 @@ private:
     template <typename Operation>
     point_type walk_to_point_after_turn(Operation const& op, point_type const& turn_point) const
     {
-        auto const& topology = strategies::detail::get_topology(m_intersection_strategy);
+        auto const& topology = m_intersection_strategy.topology(m_intersection_strategy);
         int offset = 1;
         point_type point;
         do

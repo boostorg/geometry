@@ -233,7 +233,7 @@ struct turn_info_verification_functions
     static inline auto squared_distance(Point1 const& a, Point2 const& b,
                                         UmbrellaStrategy const& umbrella_strategy)
     {
-        return strategies::detail::get_topology(umbrella_strategy).squared_distance(a, b);
+        return umbrella_strategy.topology(umbrella_strategy).squared_distance(a, b);
     }
 
     template
@@ -277,7 +277,7 @@ struct turn_info_verification_functions
             // pk/q2 is considered as collinear, but there might be
             // a tiny measurable difference. If so, use that.
             // Calculate pk // qj-qk
-            auto const& topology = strategies::detail::get_topology(umbrella_strategy);
+            auto const& topology = umbrella_strategy.topology(umbrella_strategy);
             bool const p_closer = strategies::detail::compare_squared_distances(
                 distance_measures[IndexP], distance_measures[IndexQ], std::less<>{});
             int const side
@@ -347,7 +347,7 @@ struct turn_info_verification_functions
         // A certified zero already proves this determinant is zero, including
         // for a zero-length segment. No distance-measure recovery is needed.
         if constexpr (VerifyPolicy::use_side_verification
-            && ! strategies::relate::services::exact_predicates<UmbrellaStrategy>::value)
+            && ! UmbrellaStrategy::exact_predicates)
         {
             if (side == 0)
             {
@@ -360,7 +360,7 @@ struct turn_info_verification_functions
                     return 0;
                 }
 
-                return strategies::detail::get_topology(umbrella_strategy).side_measure_sign(
+                return umbrella_strategy.topology(umbrella_strategy).side_measure_sign(
                     range_p.at(index_p), range_p.at(index_p + 1), range_q.at(index_q));
             }
         }
@@ -446,7 +446,7 @@ struct touch_interior : public base_turn_handler
             // distance a little bit larger would do.
             auto const dm = fun::squared_distance(info.intersections[0], non_touching_range.at(1),
                                                    umbrella_strategy);
-            return strategies::detail::get_topology(umbrella_strategy).distance_is_zero(dm);
+            return umbrella_strategy.topology(umbrella_strategy).distance_is_zero(dm);
         }
     }
 
@@ -655,7 +655,7 @@ struct touch : public base_turn_handler
 
             auto has_distance = [&](auto const& r1, auto const& r2) -> bool
             {
-                auto const& topology = strategies::detail::get_topology(umbrella_strategy);
+                auto const& topology = umbrella_strategy.topology(umbrella_strategy);
                 return topology.side_measure_sign(r1.at(0), r1.at(1), r2.at(1)) > 0
                     && topology.side_measure_sign(r2.at(1), r2.at(2), r1.at(0)) > 0;
             };
@@ -1109,7 +1109,7 @@ struct collinear : public base_turn_handler
             auto const dm = arrival_p == 1
                           ? fun::squared_distance(info.intersections[1], range_q.at(1), umbrella_strategy)
                           : fun::squared_distance(info.intersections[1], range_p.at(1), umbrella_strategy);
-            return strategies::detail::get_topology(umbrella_strategy).distance_is_zero(dm);
+            return umbrella_strategy.topology(umbrella_strategy).distance_is_zero(dm);
         }
     }
 

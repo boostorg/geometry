@@ -11,7 +11,6 @@
 #define BOOST_GEOMETRY_STRATEGIES_DETAIL_BOX_TOPOLOGY_HPP
 
 #include <cstddef>
-#include <type_traits>
 
 #include <boost/geometry/core/access.hpp>
 #include <boost/geometry/core/coordinate_dimension.hpp>
@@ -162,16 +161,6 @@ struct coordinate_box_topology
     static box_touches touches() { return {}; }
     static box_overlaps overlaps() { return {}; }
 };
-
-template <typename Strategy>
-inline decltype(auto) get_box_topology(Strategy const& strategy)
-{
-    auto const hook = [](auto const& s) -> decltype(s.box_topology()) { return s.box_topology(); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
-        return hook(strategy);
-    else
-        return coordinate_box_topology{};
-}
 
 }}}} // namespace boost::geometry::strategies::detail
 

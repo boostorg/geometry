@@ -74,8 +74,13 @@ public:
     using base_type::area;
     using base_type::disjoint;
 
-    template <typename A, typename B, typename Apply>
-    decltype(auto) with_operands(A const& a, B const& b, Apply&& apply) const;
+    template <typename Strategy, typename A, typename B, typename Apply>
+    decltype(auto) with_operands(Strategy const&, A const& a, B const& b, Apply&& apply) const;
+
+    static auto buffer_generation_strategy() { return strategies::distance::cartesian<>(); }
+
+    template <typename Rings, typename Apply>
+    void with_buffer_piece_strategy(Apply const& apply) const;
 
     template <typename Geometry, typename Box>
     static auto envelope(Geometry const&, Box const&)
@@ -149,9 +154,6 @@ public:
     }
     template <typename Point>
     using box_type = strategies::detail::exact_cartesian::bounding_box;
-
-    template <typename Point>
-    using section_point_type = Point;
 
     template <typename Iterator>
     using section_iterator_point_type = std::conditional_t<
@@ -236,9 +238,22 @@ struct predicate_strategy<cartesian_exact<Coordinate, OutputPolicy>>
 namespace boost { namespace geometry { namespace strategies { namespace relate
 {
 template <typename Coordinate, typename OutputPolicy>
-template <typename A, typename B, typename Apply>
+template <typename Rings, typename Apply>
+void cartesian_exact<Coordinate, OutputPolicy>::with_buffer_piece_strategy(Apply const& apply) const
+{
+    namespace exact = strategies::detail::exact_cartesian;
+    static_assert(std::is_same<geometry::coordinate_type_t<Rings>, double>::value
+               && std::is_same<Coordinate, double>::value,
+                  "Exact buffer currently requires double offset vertices");
+    using op_types = exact::operation_types<Coordinate, OutputPolicy, Rings, Rings>;
+    exact::geometry_context<op_types> context;
+    apply(exact::bound_strategy<op_types>(context));
+}
+
+template <typename Coordinate, typename OutputPolicy>
+template <typename Strategy, typename A, typename B, typename Apply>
 decltype(auto) cartesian_exact<Coordinate, OutputPolicy>::with_operands(
-    A const& a, B const& b, Apply&& apply) const
+    Strategy const&, A const& a, B const& b, Apply&& apply) const
 {
     namespace exact = strategies::detail::exact_cartesian;
     if constexpr (exact::source_geometry_detail::native_sources<A, B>::value)

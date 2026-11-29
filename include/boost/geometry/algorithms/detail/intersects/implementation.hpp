@@ -20,7 +20,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_INTERSECTS_IMPLEMENTATION_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_INTERSECTS_IMPLEMENTATION_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 
 #include <deque>
@@ -62,8 +62,7 @@ struct self_intersects
             >;
 
         strategy_type strategy;
-        auto turns = strategies::detail::make_turn_container<std::deque<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::deque<turn_info>>();
 
         detail::disjoint::disjoint_interrupt_policy policy;
     // TODO: skip_adjacent should be set to false

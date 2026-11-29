@@ -17,7 +17,6 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_ISOLATED_POINT_OUTPUT_HPP
 
 #include <set>
-#include <utility>
 
 #include <boost/geometry/algorithms/append.hpp>
 #include <boost/geometry/algorithms/detail/overlay/output_conversion.hpp>
@@ -73,38 +72,31 @@ struct add_isolated_point<PointOut, point_tag>
 
 // Remember only the points emitted by this operation, independently of the
 // output iterator and any points already present in the caller's output.
-template <typename GeometryOut, typename Strategy, bool Enabled>
+template <typename GeometryOut, bool Enabled>
 struct isolated_point_output
 {
-    explicit isolated_point_output(Strategy const&) {}
-
-    template <typename Point, typename OutputIterator>
+    template <typename Point, typename OutputIterator, typename Strategy>
     inline void apply(Point const&, OutputIterator&, Strategy const&)
     {}
 };
 
-template <typename GeometryOut, typename Strategy>
-class isolated_point_output<GeometryOut, Strategy, true>
+template <typename GeometryOut>
+class isolated_point_output<GeometryOut, true>
 {
     using pointlike = geometry::detail::output_geometry_access
         <
             GeometryOut, point_tag, linestring_tag
         >;
     using point_type = point_type_t<typename pointlike::type>;
-    using key = decltype(strategies::detail::get_output_point_key<point_type>
-        (std::declval<Strategy const&>()));
+    using key = strategies::detail::output_point_key<point_type>;
 
 public:
-    explicit isolated_point_output(Strategy const& strategy)
-        : m_points(strategies::detail::get_output_point_key<point_type>(strategy))
-    {}
-
-    template <typename Point, typename OutputIterator>
+    template <typename Point, typename OutputIterator, typename Strategy>
     inline void apply(Point const& point, OutputIterator& out, Strategy const& strategy)
     {
         point_type converted;
         strategies::detail::convert_output_point(strategy, point, converted);
-        if (m_points.insert(m_points.key_comp().apply(converted)).second)
+        if (m_points.insert(key::apply(converted)).second)
         {
             auto& destination = geometry::detail::overlay::output_iterator_base(out);
             add_isolated_point<typename pointlike::type>::apply(converted, pointlike::get(destination));

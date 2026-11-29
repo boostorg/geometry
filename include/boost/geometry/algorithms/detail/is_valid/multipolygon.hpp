@@ -13,7 +13,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_VALID_MULTIPOLYGON_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_VALID_MULTIPOLYGON_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 #include <deque>
 #include <vector>
@@ -106,7 +106,7 @@ private:
             }
         }
 
-        using box_type = typename strategies::relate::services::box_type<Strategy, point_type_t<MultiPolygon>>::type;
+        using box_type = typename Strategy::template box_type<point_type_t<MultiPolygon>>;
         using item_type = typename base::template partition_item<PolygonIterator, box_type>;
 
         // put polygon iterators without turns in a vector
@@ -307,8 +307,7 @@ public:
 
         using has_valid_turns = has_valid_self_turns<MultiPolygon, Strategy>;
 
-        auto turns = strategies::detail::make_turn_container
-            <std::deque<typename has_valid_turns::turn_type>>(strategy);
+        auto turns = strategy.template make_turn_container<std::deque<typename has_valid_turns::turn_type>>();
         bool has_invalid_turns =
             ! has_valid_turns::apply(multipolygon, turns, visitor, strategy);
         debug_print_turns(turns.begin(), turns.end());

@@ -46,17 +46,6 @@ struct output_point_key
     }
 };
 
-template <typename Point, typename Strategy>
-inline auto get_output_point_key(Strategy const& strategy)
-{
-    auto const hook = [](auto const& s) -> decltype(s.template output_point_key<Point>())
-    { return s.template output_point_key<Point>(); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
-        return hook(strategy);
-    else
-        return output_point_key<Point>{};
-}
-
 }}}} // namespace boost::geometry::strategies::detail
 
 #endif

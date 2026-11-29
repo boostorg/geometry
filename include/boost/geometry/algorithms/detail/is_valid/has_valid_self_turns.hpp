@@ -11,8 +11,6 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_VALID_HAS_VALID_SELF_TURNS_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_VALID_HAS_VALID_SELF_TURNS_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
-
 #include <vector>
 
 #include <boost/core/ignore_unused.hpp>
@@ -28,7 +26,7 @@
 #include <boost/geometry/core/point_type.hpp>
 
 #include <boost/geometry/policies/predicate_based_interrupt_policy.hpp>
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/intersection_types.hpp>
 
 namespace boost { namespace geometry
@@ -43,8 +41,7 @@ namespace detail { namespace is_valid
 template <typename Geometry, typename Strategy>
 class has_valid_self_turns
 {
-    using point_type = typename strategies::relate::services::intersection_point_type
-        <Strategy, point_type_t<Geometry>>::type;
+    using point_type = typename Strategy::template intersection_point_type<point_type_t<Geometry>>;
 
 public:
     using turn_type = detail::overlay::turn_info
@@ -89,8 +86,7 @@ public:
     template <typename VisitPolicy>
     static inline bool apply(Geometry const& geometry, VisitPolicy& visitor, Strategy const& strategy)
     {
-        auto turns = strategies::detail::make_turn_container<std::vector<turn_type>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::vector<turn_type>>();
         return apply(geometry, turns, visitor, strategy);
     }
 };

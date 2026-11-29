@@ -53,7 +53,7 @@ struct has_duplicates
 
         auto const equal = [&](auto const& a, auto const& b)
         {
-            if constexpr (strategies::relate::services::exact_predicates<Strategy>::value)
+            if constexpr (Strategy::exact_predicates)
                 return detail::equals::equals_point_point(a, b, strategy);
             else
                 return geometry::equal_to<typename boost::range_value<Range>::type, -1,

@@ -13,9 +13,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_CONVERT_RING_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_CONVERT_RING_HPP
 
-#include <type_traits>
-
-#include <boost/range/algorithm/reverse.hpp>
+#include <cstddef>
 
 #include <boost/geometry/algorithms/convert.hpp>
 #include <boost/geometry/algorithms/num_points.hpp>
@@ -33,22 +31,6 @@ namespace boost { namespace geometry
 #ifndef DOXYGEN_NO_DETAIL
 namespace detail { namespace overlay
 {
-
-template <typename Strategy, typename Range>
-inline void reverse_output_range(Strategy const& strategy, Range& range)
-{
-    auto const hook = [&](auto const& s) -> decltype(s.reverse_range(range), void())
-    { s.reverse_range(range); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
-    {
-        hook(strategy);
-    }
-    else
-    {
-        boost::reverse(range);
-    }
-}
-
 
 template<typename Tag>
 struct convert_ring
@@ -70,7 +52,7 @@ struct convert_ring<ring_tag>
             strategies::detail::convert_geometry(strategy, source, destination);
             if (reverse)
             {
-                reverse_output_range(strategy, destination);
+                strategy.reverse_range(destination);
             }
         }
     }
@@ -89,7 +71,7 @@ struct convert_ring<polygon_tag>
             strategies::detail::convert_geometry(strategy, source, exterior_ring(destination));
             if (reverse)
             {
-                reverse_output_range(strategy, exterior_ring(destination));
+                strategy.reverse_range(exterior_ring(destination));
             }
         }
         else
@@ -110,7 +92,7 @@ struct convert_ring<polygon_tag>
                 strategies::detail::convert_geometry(strategy, source, interior_rings(destination).back());
                 if (reverse)
                 {
-                    reverse_output_range(strategy, interior_rings(destination).back());
+                    strategy.reverse_range(interior_rings(destination).back());
                 }
             }
         }

@@ -72,22 +72,6 @@ inline bool try_copy_segments(Strategy const& strategy, Geometry const& geometry
     return false;
 }
 
-template <bool Reverse1, bool Reverse2, typename Strategy, typename Range,
-          typename Geometry1, typename Geometry2, typename SegmentIdentifier>
-inline void prepare_output_edge(Strategy const& strategy, Range& range,
-                                Geometry1 const& geometry1, Geometry2 const& geometry2,
-                                SegmentIdentifier const& seg_id)
-{
-    auto const hook = [&](auto const& s)
-        -> decltype(s.template prepare_output_edge<Reverse1, Reverse2>(range, geometry1, geometry2, seg_id), void())
-    { s.template prepare_output_edge<Reverse1, Reverse2>(range, geometry1, geometry2, seg_id); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
-    {
-        hook(strategy);
-    }
-}
-
-
 template <bool Reverse>
 struct copy_segments_ring
 {

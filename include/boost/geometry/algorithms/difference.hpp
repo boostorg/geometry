@@ -537,7 +537,7 @@ struct difference
                              Collection & output_collection,
                              Strategy const& strategy)
     {
-        strategies::detail::with_operation_operands(strategy, geometry1, geometry2,
+        strategy.with_operands(strategy, geometry1, geometry2,
             [&](auto const& a, auto const& b, auto const& bound)
         {
             detail::overlay::with_working_output(output_collection, bound, [&](auto& working)

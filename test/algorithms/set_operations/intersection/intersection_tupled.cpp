@@ -448,14 +448,14 @@ void test_unique_large_cartesian_contact_keys()
     using line = bg::model::linestring<point>;
     using strategy_type = bg::strategies::relate::cartesian<>;
     using collector = bg::detail::overlay::following::isolated_point_output
-        <std::pair<point, line>, strategy_type, true>;
+        <std::pair<point, line>, true>;
     strategy_type const strategy;
     std::int64_t const first = std::int64_t(1) << 53;
     point contacts[] = {point(first, 0), point(first + 1, 0), point(first + 2, 0)};
     std::size_t order[] = {0, 1, 2};
     do
     {
-        collector unique_points(strategy);
+        collector unique_points;
         bg::model::multi_point<point> result;
         auto out = std::make_tuple(std::back_inserter(result));
         for (std::size_t index : order)
@@ -485,7 +485,7 @@ void test_unique_angular_contact_keys(Strategy const& strategy,
     using point = bg::model::point<Coordinate, 2, CoordinateSystem>;
     using line = bg::model::linestring<point>;
     using output = std::pair<point, line>;
-    using collector = bg::detail::overlay::following::isolated_point_output<output, Strategy, true>;
+    using collector = bg::detail::overlay::following::isolated_point_output<output, true>;
     double const degree = half_period / 180;
     point contacts[4];
     bg::set<0>(contacts[0], half_period);
@@ -503,7 +503,7 @@ void test_unique_angular_contact_keys(Strategy const& strategy,
     std::size_t order[] = {0, 1, 2, 3};
     do
     {
-        collector unique_points(strategy);
+        collector unique_points;
         bg::model::multi_point<point> result;
         auto out = std::make_tuple(std::back_inserter(result));
         unique_points.apply(antimeridian, out, strategy);

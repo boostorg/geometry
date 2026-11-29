@@ -15,7 +15,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURNS_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURNS_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 
 #include <array>
@@ -543,7 +543,7 @@ public:
         using ip_type = typename boost::range_value<Turns>::type;
         using point_type = typename ip_type::point_type;
 
-        using box_type = typename strategies::relate::services::box_type<Strategy, point_type>::type;
+        using box_type = typename Strategy::template box_type<point_type>;
         using sections_type = geometry::sections<box_type, 2>;
 
         sections_type sec1, sec2;

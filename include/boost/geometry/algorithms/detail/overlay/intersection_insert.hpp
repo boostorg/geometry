@@ -16,8 +16,6 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_INTERSECTION_INSERT_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_INTERSECTION_INSERT_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
-
 
 #include <cstddef>
 #include <deque>
@@ -109,13 +107,11 @@ struct intersection_linestring_linestring_point
             OutputIterator out,
             Strategy const& strategy)
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, PointOut>::type;
+        using point_type = typename Strategy::template intersection_point_type<PointOut>;
         using ratio_type = typename strategies::relate::services::segment_ratio_type
             <Strategy, point_type>::type;
         using turn_info = detail::overlay::turn_info<point_type, ratio_type>;
-        auto turns = strategies::detail::make_turn_container<std::deque<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::deque<turn_info>>();
 
         geometry::get_intersection_points(linestring1, linestring2,
                                           turns, strategy);
@@ -262,9 +258,9 @@ struct intersection_of_linestring_with_areal
     {
         overlay::following::isolated_point_output
             <
-                GeometryOut, Strategy,
+                GeometryOut,
                 FollowIsolatedPoints && OverlayType == overlay_intersection
-            > isolated_points(strategy);
+            > isolated_points;
         return apply(linestring, areal, out, strategy, isolated_points);
     }
 
@@ -284,8 +280,7 @@ struct intersection_of_linestring_with_areal
             return out;
         }
 
-        using working_geometry = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, GeometryOut>::type;
+        using working_geometry = typename Strategy::template overlay_geometry_type<GeometryOut>;
         using follower = detail::overlay::follow
                 <
                     working_geometry,
@@ -301,8 +296,7 @@ struct intersection_of_linestring_with_areal
                 GeometryOut, linestring_tag, linestring_tag
             >;
 
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, point_type_t<typename linear::type>>::type;
+        using point_type = typename Strategy::template intersection_point_type<point_type_t<typename linear::type>>;
 
         using ratio_type = typename strategies::relate::services::segment_ratio_type
             <Strategy, point_type>::type;
@@ -318,8 +312,7 @@ struct intersection_of_linestring_with_areal
                     >
             >;
 
-        auto turns = strategies::detail::make_turn_container<std::deque<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::deque<turn_info>>();
 
         detail::get_turns::no_interrupt_policy policy;
 
@@ -411,15 +404,13 @@ struct intersection_areal_areal_point
                                        OutputIterator out,
                                        Strategy const& strategy)
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, PointOut>::type;
+        using point_type = typename Strategy::template intersection_point_type<PointOut>;
         using turn_info = detail::overlay::turn_info
             <
                 point_type,
                 typename strategies::relate::services::segment_ratio_type<Strategy, point_type>::type
             >;
-        auto turns = strategies::detail::make_turn_container<std::vector<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::vector<turn_info>>();
 
         detail::get_turns::no_interrupt_policy policy;
 
@@ -446,8 +437,7 @@ struct intersection_linear_areal_point
                                        OutputIterator out,
                                        Strategy const& strategy)
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, PointOut>::type;
+        using point_type = typename Strategy::template intersection_point_type<PointOut>;
         using ratio_type = typename strategies::relate::services::segment_ratio_type
             <Strategy, point_type>::type;
 
@@ -467,8 +457,7 @@ struct intersection_linear_areal_point
                 detail::overlay::assign_null_policy
             >;
 
-        auto turns = strategies::detail::make_turn_container<std::vector<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::vector<turn_info>>();
 
         detail::get_turns::no_interrupt_policy interrupt_policy;
 
@@ -658,8 +647,7 @@ struct intersection_insert
             Box const& box,
             OutputIterator out, Strategy const& strategy)
     {
-        using working_geometry = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, GeometryOut>::type;
+        using working_geometry = typename Strategy::template overlay_geometry_type<GeometryOut>;
         auto const clipping = strategies::detail::get_clipping<point_type_t<working_geometry>>(strategy, box);
         auto output = geometry::detail::overlay::make_output_iterator<GeometryOut, working_geometry>(out, strategy);
         return geometry::detail::overlay::unwrap_output_iterator(detail::intersection::clip_range_with_box
@@ -741,8 +729,7 @@ struct intersection_insert
     {
         geometry::segment_view<Segment> range(segment);
 
-        using working_geometry = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, GeometryOut>::type;
+        using working_geometry = typename Strategy::template overlay_geometry_type<GeometryOut>;
         auto const clipping = strategies::detail::get_clipping<point_type_t<working_geometry>>(strategy, box);
         auto output = geometry::detail::overlay::make_output_iterator<GeometryOut, working_geometry>(out, strategy);
         return geometry::detail::overlay::unwrap_output_iterator(detail::intersection::clip_range_with_box

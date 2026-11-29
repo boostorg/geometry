@@ -15,7 +15,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_RELATE_LINEAR_LINEAR_HPP
 
 #include <boost/geometry/algorithms/detail/turns/modify_turns.hpp>
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 #include <algorithm>
 #include <memory>
@@ -157,8 +157,7 @@ struct linear_linear
             <
                 Geometry1, Geometry2
             >::template turn_info_type<Strategy>::type;
-        auto turns = strategies::detail::make_turn_container<std::vector<turn_type>, strategies::detail::turn_storage::local>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::vector<turn_type>, strategies::detail::turn_storage::local>();
 
         interrupt_policy_linear_linear<Result, BoundaryChecker1, BoundaryChecker2>
             interrupt_policy(result, geometry1, geometry2, boundary_checker1, boundary_checker2);

@@ -412,7 +412,7 @@ void test_segment_range()
             for (int y = 0; y <= 4; ++y)
             {
                 typename strategy::state_type state;
-                strategy::apply(Point(0, y * direction), s1, s2,
+                strategy{}.apply(Point(0, y * direction), s1, s2,
                                 place, false, state);
                 BOOST_CHECK_EQUAL(state.count_on_origin + state.count_on_offsetted
                                     + state.count_on_edge,

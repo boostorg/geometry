@@ -184,8 +184,7 @@ struct multi_point_single_geometry
                              Result & result,
                              Strategy const& strategy)
     {
-        using box2_type = typename strategies::relate::services::box_type
-            <Strategy, point_type_t<SingleGeometry>>::type;
+        using box2_type = typename Strategy::template box_type<point_type_t<SingleGeometry>>;
 
         box2_type box2;
         geometry::envelope(single_geometry, box2, strategy);
@@ -412,8 +411,7 @@ public:
                              Result & result,
                              Strategy const& strategy)
     {
-        using box1_type = typename strategies::relate::services::box_type
-            <Strategy, point_type_t<MultiPoint>>::type;
+        using box1_type = typename Strategy::template box_type<point_type_t<MultiPoint>>;
         item_visitor_type<Result, Strategy> visitor(multi_geometry, tc, result, strategy);
 
         geometry::partition
@@ -518,8 +516,7 @@ struct multi_point_multi_geometry
                              Result & result,
                              Strategy const& strategy)
     {
-        using box_type = typename strategies::relate::services::box_type
-            <Strategy, point_type_t<MultiGeometry>>::type;
+        using box_type = typename Strategy::template box_type<point_type_t<MultiGeometry>>;
         using box_pair_type = std::pair<box_type, std::size_t>;
 
         std::size_t count2 = boost::size(multi_geometry);

@@ -47,7 +47,7 @@ enum class ring_direction { negative, zero, positive, unordered };
 template <bool WithTolerance = true, typename Strategy, typename Measure>
 inline ring_direction classify_ring_measure(Strategy const&, Measure const& value)
 {
-    if constexpr (WithTolerance && uses_overlay_tolerance<Strategy>)
+    if constexpr (WithTolerance && Strategy::uses_overlay_tolerance)
     {
         if (geometry::math::equals(value, 0)) return ring_direction::zero;
     }

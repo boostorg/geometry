@@ -175,9 +175,7 @@ struct relate
                              ResultHandler & handler,
                              Strategy const& strategy)
     {
-        auto const& predicate = strategies::relate::services::predicate_strategy<Strategy>
-            ::get(strategy, geometry1, geometry2);
-        strategies::detail::with_operation_operands(predicate, geometry1, geometry2,
+        strategies::detail::with_predicate_operands(strategy, geometry1, geometry2,
             [&](auto const& a, auto const& b, auto const& bound)
         {
             dispatch::relate<util::remove_cref_t<decltype(a)>, util::remove_cref_t<decltype(b)>>

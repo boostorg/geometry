@@ -11,12 +11,12 @@
 #include <boost/geometry/strategies/cartesian/clip.hpp>
 #include <boost/geometry/strategies/cartesian/detail/segment_extents.hpp>
 #include <boost/geometry/strategies/cartesian/simple/intersection.hpp>
-#include <boost/geometry/algorithms/detail/overlay/output_conversion.hpp>
 #include <boost/geometry/strategies/detail/point_location.hpp>
 #include <boost/geometry/strategies/detail/segment_contacts.hpp>
 #include <boost/geometry/strategies/cartesian/exact/ring_topology_strategy.hpp>
 #include <boost/geometry/strategies/detail/section.hpp>
 #include <boost/geometry/strategies/distance/cartesian.hpp>
+#include <boost/geometry/strategies/cartesian/turn_in_ring_winding.hpp>
 #include <boost/geometry/strategies/relate/intersection_types.hpp>
 
 namespace boost { namespace geometry { namespace strategies { namespace detail
@@ -75,8 +75,13 @@ class simple_cartesian_strategy : public strategies::distance::cartesian<Calcula
     template <typename... G>
     using calculation_t = strategies::detail::simple_cartesian::calculation_t<CalculationType, G...>;
 public:
-    static constexpr bool exact_predicates = false;
     static constexpr bool uses_overlay_tolerance = false;
+    static auto buffer_generation_strategy() { return strategies::distance::cartesian<>(); }
+    template <typename Point>
+    auto buffer_winding() const
+    {
+        return strategy::buffer::turn_in_ring_winding<calculation_t<Point>, simple_cartesian_strategy>(this);
+    }
     using segment_position_type = strategies::detail::simple_cartesian::position_tag<CalculationType>;
     template <typename Point>
     using intersection_point_type = std::conditional_t<
@@ -90,7 +95,6 @@ public:
     static auto clustering() { return compare_type<strategy::compare::less, void>{}; }
     static auto points() { return clustering(); }
     auto location() const { return strategies::detail::point_location<simple_cartesian_strategy>{*this}; }
-    static auto output() { return strategies::detail::identity_output{}; }
     static auto ring_topology()
     {
         using predicates = strategies::detail::simple_cartesian::ring_predicates<CalculationType>;
@@ -100,8 +104,8 @@ public:
     auto segments() const
     { return strategies::detail::cartesian_segment_topology<simple_cartesian_strategy, Point>{*this}; }
 
-    template <typename A, typename B, typename Apply>
-    decltype(auto) with_operands(A const& a, B const& b, Apply&& apply) const
+    template <typename Strategy, typename A, typename B, typename Apply>
+    decltype(auto) with_operands(Strategy const&, A const& a, B const& b, Apply&& apply) const
     {
         using bound = simple_cartesian_strategy<calculation_t<A, B>>;
         return std::forward<Apply>(apply)(a, b, bound{});
@@ -156,7 +160,9 @@ public:
         std::enable_if_t<util::is_segment<A>::value && util::is_box<B>::value>* = nullptr)
     { return strategies::detail::simple_cartesian::segment_box<CalculationType>(); }
     static auto side() { return strategies::detail::simple_cartesian::side<CalculationType>(); }
-    static auto topology() { return strategies::detail::simple_cartesian::topology<CalculationType>(); }
+    template <typename Strategy>
+    static auto topology(Strategy const&)
+    { return strategies::detail::simple_cartesian::topology<CalculationType>(); }
     template <typename P, typename Q>
     static auto segment_y_disjoint(P const& a, P const& b, Q const& c, Q const& d)
         -> std::enable_if_t<strategies::detail::native_double_pair<P, Q>::value

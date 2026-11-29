@@ -154,7 +154,7 @@ struct intersection
                              GeometryOut & geometry_out,
                              Strategy const& strategy)
     {
-        return strategies::detail::with_operation_operands(strategy, geometry1, geometry2,
+        return strategy.with_operands(strategy, geometry1, geometry2,
             [&](auto const& a, auto const& b, auto const& bound)
         {
             return detail::overlay::with_working_output(geometry_out, bound, [&](auto& working)

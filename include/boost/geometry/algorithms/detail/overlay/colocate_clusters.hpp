@@ -21,7 +21,7 @@ namespace detail { namespace overlay
 template <typename Clusters, typename Turns, typename Strategy>
 inline void colocate_clusters(Clusters const& clusters, Turns& turns, Strategy const& strategy)
 {
-    auto const& topology = strategies::detail::get_topology(strategy);
+    auto const& topology = strategy.topology(strategy);
     for (auto const& pair : clusters)
     {
         auto const& turn_indices = pair.second.turn_indices;

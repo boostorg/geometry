@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <utility>
 #include <vector>
 #include <boost/assert.hpp>
 #include <boost/geometry/strategies/cartesian/exact/intersection_expansion.hpp>
@@ -201,8 +200,7 @@ private:
     }
 
     template <typename Function>
-    static auto with_entry(native_cache_handle& handle, Function function)
-        -> decltype(function(std::declval<entry&>()))
+    static decltype(auto) with_entry(native_cache_handle& handle, Function function)
     {
         if (!operation_detail::active<Coordinate>()) { entry temporary; return function(temporary); }
         auto& cache = storage();

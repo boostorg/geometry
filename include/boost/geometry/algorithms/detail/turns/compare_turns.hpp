@@ -15,8 +15,7 @@
 #include <functional>
 #include <type_traits>
 
-#include <boost/geometry/strategies/default_strategy.hpp>
-#include <boost/geometry/strategies/detail/topology.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
 #include <boost/geometry/algorithms/detail/overlay/do_reverse.hpp>
@@ -60,7 +59,7 @@ template
     typename IdLess = std::less<signed_size_type>,
     int N = 0, int U = 1, int I = 2, int B = 3, int C = 4, int O = 0,
     std::size_t OpId = 0,
-    typename Strategy = default_strategy
+    typename Strategy = strategies::detail::umbrella_strategy
 >
 struct less_seg_fraction_other_op
 {
@@ -118,7 +117,7 @@ struct less_seg_fraction_other_op
     inline bool use_fraction(Turn const& left, Turn const& right) const
     {
         return
-            strategies::detail::get_topology(m_strategy).same_segment_position(
+            m_strategy.topology(m_strategy).same_segment_position(
                 left.operations[OpId].fraction, right.operations[OpId].fraction)
             ?
             use_other_id(left, right)

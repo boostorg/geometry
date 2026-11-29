@@ -16,7 +16,6 @@
 
 
 #include <boost/geometry/algorithms/detail/intersection/interface.hpp>
-#include <boost/geometry/strategies/detail/box_intersection.hpp>
 
 
 namespace boost { namespace geometry
@@ -42,7 +41,7 @@ struct intersection
     template <typename BoxOut, typename Strategy>
     static bool apply(Box1 const& box1, Box2 const& box2, BoxOut& out, Strategy const& strategy)
     {
-        return strategies::detail::get_box_intersection(strategy).apply(box1, box2, out);
+        return strategy.box_intersection().apply(box1, box2, out);
     }
 };
 

@@ -30,15 +30,6 @@ namespace boost { namespace geometry
 namespace detail { namespace overlay
 {
 
-#ifndef BOOST_GEOMETRY_NO_SELF_TURNS
-template <typename Strategy, typename = void>
-struct supports_direct_crossings : std::false_type {};
-
-template <typename Strategy>
-struct supports_direct_crossings<Strategy, std::void_t<typename Strategy::supports_direct_crossings>>
-    : Strategy::supports_direct_crossings {};
-#endif
-
 /*!
     \brief Traverses through intersection points / geometries
     \ingroup overlay
@@ -82,7 +73,7 @@ public :
                 intersection_strategy);
 
 #ifndef BOOST_GEOMETRY_NO_SELF_TURNS
-        if constexpr (supports_direct_crossings<IntersectionStrategy>::value
+        if constexpr (IntersectionStrategy::supports_direct_crossings
                       && (OverlayType == overlay_union || OverlayType == overlay_intersection
                           || OverlayType == overlay_difference))
         {

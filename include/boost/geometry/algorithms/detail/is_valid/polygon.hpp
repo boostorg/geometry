@@ -13,7 +13,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_VALID_POLYGON_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_VALID_POLYGON_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 #include <cstddef>
 #ifdef BOOST_GEOMETRY_TEST_DEBUG
@@ -320,7 +320,7 @@ protected:
             ring_indices.insert(tit->operations[1].seg_id.ring_index);
         }
 
-        using box_type = typename strategies::relate::services::box_type<Strategy, point_type_t<Polygon>>::type;
+        using box_type = typename Strategy::template box_type<point_type_t<Polygon>>;
         using item_type = partition_item<RingIterator, box_type>;
 
         // put iterators for interior rings without turns in a vector
@@ -473,8 +473,7 @@ public:
 
             using has_valid_turns = has_valid_self_turns<Polygon, Strategy>;
 
-            auto turns = strategies::detail::make_turn_container
-                <std::deque<typename has_valid_turns::turn_type>>(strategy);
+            auto turns = strategy.template make_turn_container<std::deque<typename has_valid_turns::turn_type>>();
             bool has_invalid_turns
                 = ! has_valid_turns::apply(polygon, turns, visitor, strategy);
             debug_print_turns(turns.begin(), turns.end());

@@ -54,7 +54,7 @@ public:
     {
         if ( m_turn_point != NULL && other.m_turn_point != NULL )
         {
-            if constexpr (strategies::relate::services::exact_predicates<Strategy>::value)
+            if constexpr (Strategy::exact_predicates)
                 return geometry::less_exact<TurnPoint, -1, Strategy>{}(*m_turn_point, *other.m_turn_point);
             else
                 return geometry::less<TurnPoint, -1, Strategy>{}(*m_turn_point, *other.m_turn_point);

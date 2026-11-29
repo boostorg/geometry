@@ -12,7 +12,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_LINEAR_LINEAR_HPP
 
 #include <boost/geometry/algorithms/detail/turns/modify_turns.hpp>
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/detail/point_conversion.hpp>
 
 #include <algorithm>
@@ -210,8 +210,7 @@ protected:
                 Turns, EnableRemoveDuplicateTurns
             >::apply(turns, strategy);
 
-        using working_linestring = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, LinestringOut>::type;
+        using working_linestring = typename Strategy::template overlay_geometry_type<LinestringOut>;
         auto output = geometry::detail::overlay::make_output_iterator<LinestringOut, working_linestring>
             (oit, strategy);
         return geometry::detail::overlay::unwrap_output_iterator(detail::overlay::following::linear::follow
@@ -250,8 +249,7 @@ public:
 
         using turns_container = std::vector<turn_info>;
 
-        auto turns = strategies::detail::make_turn_container<turns_container>
-            (strategy);
+        auto turns = strategy.template make_turn_container<turns_container>();
         compute_turns(turns, linear1, linear2, strategy);
 
         if ( turns.empty() )

@@ -311,7 +311,7 @@ struct equals_by_collection_or_relate
 {
     template <typename Strategy>
     using use_vectors = std::integral_constant<bool,
-        !strategies::relate::services::exact_predicates<Strategy>::value
+        !Strategy::exact_predicates
         && use_collect_vectors
         <
             decltype(std::declval<Strategy>().side()),
@@ -339,7 +339,7 @@ struct equals_by_collection_or_relate
                              Geometry2 const& geometry2,
                              Strategy const& strategy)
     {
-        if constexpr (strategies::relate::services::exact_predicates<Strategy>::value)
+        if constexpr (Strategy::exact_predicates)
             return equals_areal_exact(geometry1, geometry2, strategy);
         else
             return equals_by_relate<Geometry1, Geometry2>::apply(geometry1, geometry2, strategy);

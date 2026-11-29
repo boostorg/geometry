@@ -191,7 +191,7 @@ private:
                 geometry::dimension<MultiPoint>::value,
                 geometry::coordinate_system_t<MultiPoint>
             >;
-        using box_type = typename strategies::relate::services::box_type<Strategy, point_type>::type;
+        using box_type = typename Strategy::template box_type<point_type>;
         using box_pair = std::pair<box_type, std::size_t>;
         std::vector<box_pair> box_pairs;
         box_pairs.reserve(boost::size(multipolygon));
@@ -221,8 +221,7 @@ public:
     {
         using point_vector_type = std::vector
             <
-                typename strategies::relate::services::intersection_point_type
-                    <Strategy, typename boost::range_value<MultiPoint>::type>::type
+                typename Strategy::template intersection_point_type<typename boost::range_value<MultiPoint>::type>
             >;
 
         point_vector_type common_points;

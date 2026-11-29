@@ -97,8 +97,8 @@ struct traverse_graph
     void use_vertices(Ring& ring, turn_operation_id const& toi, bool is_round_trip = false) const
     {
         auto const& op = m_turns[toi.turn_index].operations[toi.operation_index];
-        geometry::detail::copy_segments::prepare_output_edge<Reverse1, Reverse2>(
-            m_strategy, ring, m_geometry1, m_geometry2, op.seg_id);
+        m_strategy.template prepare_output_edge<Reverse1, Reverse2>(
+            ring, m_geometry1, m_geometry2, op.seg_id);
         auto const to_vertex_index = op.enriched.travels_to_vertex_index;
 
         if (to_vertex_index < 0)

@@ -5,7 +5,7 @@
 #define BOOST_GEOMETRY_STRATEGIES_CARTESIAN_EXACT_FILTERED_RATIONAL_HPP
 
 #include <boost/geometry/algorithms/detail/equals/collect_vectors.hpp>
-#include <boost/geometry/algorithms/detail/overlay/output_conversion.hpp>
+#include <boost/geometry/strategies/detail/output.hpp>
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/policies/robustness/segment_ratio.hpp>
 #include <boost/geometry/strategies/cartesian/exact/lazy_decimal_geometry.hpp>
@@ -94,8 +94,9 @@ struct kernel : strategies::relate::cartesian<scalar>
     template <typename Point>
     auto segments() const
     { return strategies::detail::cartesian_segment_topology<kernel, Point>{*this}; }
-    auto topology() const
-    { return lazy_decimal_detail::topology<strategies::relate::cartesian<scalar>>{*this}; }
+    template <typename Strategy>
+    static auto topology(Strategy const& strategy)
+    { return lazy_decimal_detail::topology<strategies::relate::cartesian<scalar>>{strategy}; }
     static auto ring_topology()
     { return cartesian_ring_topology<scalar, point, ring_topology_detail::predicates<scalar>>{}; }
 
@@ -138,7 +139,7 @@ struct kernel : strategies::relate::cartesian<scalar>
     template <typename Src, typename Dst>
     static void append(Src const& src, Dst& dst)
     {
-        geometry::detail::overlay::append_converted_output(src, dst, convert_output<Approximate>());
+        append_converted_output(src, dst, convert_output<Approximate>());
     }
 };
 

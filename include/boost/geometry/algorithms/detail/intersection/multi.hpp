@@ -124,9 +124,9 @@ struct intersection_of_multi_linestring_with_areal
     {
         overlay::following::isolated_point_output
             <
-                LineStringOut, Strategy,
+                LineStringOut,
                 FollowIsolatedPoints && OverlayType == overlay_intersection
-            > isolated_points(strategy);
+            > isolated_points;
         for (auto it = boost::begin(ml); it != boost::end(ml); ++it)
         {
             out = intersection_of_linestring_with_areal
@@ -180,8 +180,7 @@ struct clip_multi_linestring
             Box const& box,
             OutputIterator out, Strategy const& strategy)
     {
-        using working_line = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, LinestringOut>::type;
+        using working_line = typename Strategy::template overlay_geometry_type<LinestringOut>;
         auto const clipping = strategies::detail::get_clipping<point_type_t<working_line>>(strategy, box);
         auto output = geometry::detail::overlay::make_output_iterator<LinestringOut, working_line>(out, strategy);
         for (auto it = boost::begin(multi_linestring); it != boost::end(multi_linestring); ++it)

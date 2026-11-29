@@ -21,7 +21,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_DISJOINT_LINEAR_LINEAR_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_DISJOINT_LINEAR_LINEAR_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 #include <cstddef>
 #include <deque>
@@ -84,8 +84,7 @@ struct disjoint_linear
     {
         using point_type = geometry::point_type_t<Geometry1>;
         using mutable_point_type = typename helper_geometry<point_type>::type;
-        using turn_point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, mutable_point_type>::type;
+        using turn_point_type = typename Strategy::template intersection_point_type<mutable_point_type>;
         using ratio_type = typename strategies::relate::services::segment_ratio_type
             <Strategy, turn_point_type>::type;
         using turn_info_type = overlay::turn_info
@@ -98,8 +97,7 @@ struct disjoint_linear
                         >::type
             >;
 
-        auto turns = strategies::detail::make_turn_container<std::deque<turn_info_type>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::deque<turn_info_type>>();
 
         // Specify two policies:
         // 1) Stop at any intersection

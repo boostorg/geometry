@@ -146,10 +146,7 @@ template <typename Geometry, typename Strategy>
 class boundary_checker<Geometry, Strategy, multi_linestring_tag>
 {
     using point_type = point_type_t<Geometry>;
-    using mutable_point_type = typename strategies::relate::services::intersection_point_type
-        <
-            Strategy, typename helper_geometry<point_type>::type
-        >::type;
+    using mutable_point_type = typename Strategy::template intersection_point_type<typename helper_geometry<point_type>::type>;
 
 public:
     boundary_checker(Geometry const& g, Strategy const& s)

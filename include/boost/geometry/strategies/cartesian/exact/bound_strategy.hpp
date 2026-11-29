@@ -12,8 +12,8 @@
 #include <vector>
 #include <boost/geometry/algorithms/for_each.hpp>
 #include <boost/geometry/algorithms/num_points.hpp>
-#include <boost/geometry/algorithms/detail/overlay/output_conversion.hpp>
 #include <boost/geometry/geometries/detail/rebind_geometry.hpp>
+#include <boost/geometry/strategies/detail/output.hpp>
 
 #include <boost/geometry/strategies/cartesian/exact/coordinate_bounds.hpp>
 #include <boost/geometry/strategies/cartesian/exact/implicit_box_clipping.hpp>
@@ -23,6 +23,8 @@
 #include <boost/geometry/strategies/cartesian/exact/segment.hpp>
 #include <boost/geometry/strategies/cartesian/exact/ring_topology_strategy.hpp>
 #include <boost/geometry/strategies/cartesian/exact/stable_turn_container.hpp>
+#include <boost/geometry/strategies/cartesian/turn_in_ring_winding.hpp>
+#include <boost/geometry/strategies/detail/point_location.hpp>
 #include <boost/geometry/views/detail/segment_as_subrange.hpp>
 
 namespace boost { namespace geometry { namespace strategies { namespace detail
@@ -135,37 +137,53 @@ public:
     bound_strategy() = default;
     explicit bound_strategy(context_type& context) : m_context(&context) {}
     static constexpr bool uses_overlay_tolerance = false;
-    using supports_direct_crossings = std::true_type;
+    static constexpr bool supports_direct_crossings = true;
     using output_policy = typename OperationTypes::output_policy;
     using segment_position_type = ratio_free_segment_order;
     template <typename P> using intersection_point_type = point;
     template <typename P> using intersection_result_type = segment_intersection_result<OperationTypes>;
     template <typename P> using comparable_distance_type = lazy_squared_distance<OperationTypes>;
     template <typename P> using box_type = search_box;
+    struct buffer_turn_enclosure
+    {
+        search_box enclosure{search_point(0, 0), search_point(0, 0)};
+    };
+
+    template <typename Point, typename Box>
+    static bool buffer_turn_covered_by(Point const& point, search_box const& enclosure, Box const& box)
+    {
+        geometry::detail::indexed_point_view<Box const, min_corner> const low(box);
+        geometry::detail::indexed_point_view<Box const, max_corner> const high(box);
+        auto const& a = enclosure.min_corner();
+        auto const& b = enclosure.max_corner();
+        if (geometry::get<0>(b) < geometry::get<0>(low)
+            || geometry::get<1>(b) < geometry::get<1>(low)
+            || geometry::get<0>(a) > geometry::get<0>(high)
+            || geometry::get<1>(a) > geometry::get<1>(high)) return false;
+        if (geometry::get<0>(a) >= geometry::get<0>(low)
+            && geometry::get<1>(a) >= geometry::get<1>(low)
+            && geometry::get<0>(b) <= geometry::get<0>(high)
+            && geometry::get<1>(b) <= geometry::get<1>(high)) return true;
+        return exact_box_predicate<OperationTypes, box_relation::covered_by>::apply(point, box);
+    }
     template <typename P> using geometry_box_type = coordinate_bounds<OperationTypes>;
     template <typename G> using ring_measure_type = strategies::detail::topological_ring_tag<point>;
     template <typename G> using overlay_geometry_type = typename geometry::detail::rebind_working<working_geometry_models<OperationTypes>, G>::type;
     template <typename G> using working_type = typename working_output<OperationTypes, G>::type;
     bound_strategy const& output() const { return *this; }
 
-    template <typename A, typename B, typename Apply>
-    decltype(auto) with_operands(A const& a, B const& b, Apply&& apply) const
-    { return std::forward<Apply>(apply)(a, b, *this); }
+    // A nested operation must retain this operation's context.
+    using strategies::detail::umbrella_strategy::with_operands;
 
-    template <typename Default, bool Local>
+    template <typename Default, turn_storage Storage = turn_storage::operation>
     auto make_turn_container() const
-    { return stable_turn_container<OperationTypes, typename Default::value_type, Local>(context()); }
+    { return stable_turn_container<OperationTypes, typename Default::value_type,
+                                   Storage == turn_storage::local>(context()); }
 
     template <typename Point = void>
     auto segments() const { return implicit_segment_intersection<OperationTypes>(context()); }
     auto location() const { return strategies::detail::point_location<bound_strategy>{*this}; }
-    // Do not import the base's static zero-argument overload into this set.
-    template <typename A, typename B>
-    static auto relate(A const& a, B const& b, void* tag = nullptr)
-        -> decltype(base::relate(a, b, tag))
-    {
-        return base::relate(a, b, tag);
-    }
+
     template <typename Point, typename Box>
     auto clipping(Box const& box) const { return implicit_box_clipper<OperationTypes>(context(), box); }
     template <typename A, typename B>
@@ -182,7 +200,11 @@ public:
     {
         return segments().intersect_original_segments(a, b, output, std::forward<Converter>(convert));
     }
-    static auto topology() { return topology_type(); }
+    template <typename Strategy>
+    static auto topology(Strategy const&) { return topology_type(); }
+    template <typename Point>
+    auto buffer_winding() const
+    { return strategy::buffer::turn_in_ring_winding<exact_number, bound_strategy>(this); }
     static auto segment_position() { return exact_cartesian::segment_position<coordinate>(); }
     static auto ring_topology() { return exact_cartesian::ring_topology<OperationTypes>(); }
     static auto section() { return section_type(); }
@@ -218,7 +240,7 @@ public:
     template <typename Source, typename Destination>
     void append(Source const& source, Destination& destination) const
     {
-        geometry::detail::overlay::append_converted_output(source, destination,
+        append_converted_output(source, destination,
             [this](auto const& value, auto& converted, auto const& output)
             {
                 if constexpr (!util::is_box<std::decay_t<decltype(output)>>::value)

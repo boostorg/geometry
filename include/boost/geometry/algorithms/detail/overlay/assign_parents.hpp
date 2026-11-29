@@ -300,7 +300,7 @@ inline void assign_parents_by_area(Geometry1 const& geometry1,
 
     using ring_info_type = typename RingMap::mapped_type;
     using point_type = typename ring_info_type::point_type;
-    using box_type = typename strategies::relate::services::box_type<Strategy, point_type>::type;
+    using box_type = typename Strategy::template box_type<point_type>;
     using area_result_type = typename ring_info_type::area_type;
 
     {

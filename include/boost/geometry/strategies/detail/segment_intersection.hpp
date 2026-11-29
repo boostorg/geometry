@@ -29,8 +29,7 @@ inline bool disjoint_segments(Strategy const& strategy, Segment1 const& first, S
     }
     else
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, point_type_t<Segment1>>::type;
+        using point_type = typename Strategy::template intersection_point_type<point_type_t<Segment1>>;
         using result_type = typename strategies::relate::services::intersection_result_type<Strategy, point_type>::type;
         using policy_type = policies::relate::segments_intersection_points<result_type>;
         geometry::detail::segment_as_subrange<Segment1> range1(first);
@@ -55,8 +54,7 @@ inline OutputIterator intersect_segments(Strategy const& strategy,
     }
     else
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, point_type_t<PointOut>>::type;
+        using point_type = typename Strategy::template intersection_point_type<point_type_t<PointOut>>;
         using intersection_return_type = typename strategies::relate::services::intersection_result_type
             <Strategy, point_type>::type;
         using policy_type = policies::relate::segments_intersection_points<intersection_return_type>;

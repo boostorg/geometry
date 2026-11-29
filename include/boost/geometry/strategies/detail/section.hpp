@@ -175,20 +175,8 @@ struct point_assignment
 
 } // namespace section_detail
 
-template <typename Strategy, typename InputPoint, typename Box, typename = void>
-struct section_point_type { using type = geometry::point_type_t<Box>; };
-
-template <typename Strategy, typename InputPoint, typename Box>
-struct section_point_type<Strategy, InputPoint, Box,
-    std::void_t<typename Strategy::template section_point_type<InputPoint>>>
-{
-    using type = typename Strategy::template section_point_type<InputPoint>;
-};
-
 template <typename Strategy, typename Iterator, typename Box, typename = void>
-struct section_iterator_point_type
-    : section_point_type<Strategy, typename std::iterator_traits<Iterator>::value_type, Box>
-{};
+struct section_iterator_point_type { using type = geometry::point_type_t<Box>; };
 
 template <typename Strategy, typename Iterator, typename Box>
 struct section_iterator_point_type<Strategy, Iterator, Box,

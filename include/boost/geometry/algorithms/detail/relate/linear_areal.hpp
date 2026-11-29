@@ -15,7 +15,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_RELATE_LINEAR_AREAL_HPP
 
 #include <boost/geometry/algorithms/detail/turns/modify_turns.hpp>
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 #include <algorithm>
 #include <map>
@@ -391,8 +391,7 @@ struct linear_areal
 
         // get and analyse turns
         using turn_type = typename turn_info_type<Geometry1, Geometry2, Strategy>::type;
-        auto turns = strategies::detail::make_turn_container<std::vector<turn_type>, strategies::detail::turn_storage::local>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::vector<turn_type>, strategies::detail::turn_storage::local>();
 
         interrupt_policy_linear_areal<Geometry2, BoundaryChecker1, Result>
             interrupt_policy(geometry1, geometry2, boundary_checker1, result);

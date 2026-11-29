@@ -154,8 +154,7 @@ inline OutputIterator add_rings(SelectionMap const& map,
         if (! pair.second.discarded
             && pair.second.parent.source_index == -1)
         {
-            using working_geometry_type = typename strategies::relate::services::overlay_geometry_type
-                <Strategy, GeometryOut>::type;
+            using working_geometry_type = typename Strategy::template overlay_geometry_type<GeometryOut>;
             working_geometry_type result;
             convert_and_add(result, geometry1, geometry2, collection,
                     pair.first, pair.second.reversed, false, strategy);

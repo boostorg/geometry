@@ -124,8 +124,7 @@ struct multi_point_single_geometry
                              Strategy const& strategy)
     {
         // Create envelope of geometry
-        using box_type = typename strategies::relate::services::box_type
-            <Strategy, point_type_t<LinearOrAreal>>::type;
+        using box_type = typename Strategy::template box_type<point_type_t<LinearOrAreal>>;
         box_type box;
         geometry::envelope(linear_or_areal, box, strategy);
         strategies::detail::expand_search_envelope(box, strategy);
@@ -170,7 +169,7 @@ struct multi_point_multi_geometry
                              Strategy const& strategy)
     {
         using point2_type = point_type_t<LinearOrAreal>;
-        using box2_type = typename strategies::relate::services::box_type<Strategy, point2_type>::type;
+        using box2_type = typename Strategy::template box_type<point2_type>;
         using box_pair_type = std::pair<box2_type, std::size_t>;
         using box_pair_vector = std::vector<box_pair_type>;
 

@@ -115,7 +115,7 @@ R const& contact_data(segment_contact_result<S, R, A, B> const& result) { return
 template <typename Strategy, typename Point>
 struct cartesian_segment_topology
 {
-    using point_type = typename relate::services::intersection_point_type<Strategy, Point>::type;
+    using point_type = typename Strategy::template intersection_point_type<Point>;
     Strategy const& strategy;
 
     template <typename A, typename B>

@@ -100,9 +100,9 @@ void squared_distance_order()
 {
     point const origin(0, 0), a(1, 0), b(1, 0x1p-40);
     sr::cartesian_exact<double> const strategy;
-    strategy.with_operands(a, b, [&](auto const&, auto const&, auto const& bound)
+    strategy.with_operands(strategy, a, b, [&](auto const&, auto const&, auto const& bound)
     {
-        auto const topology = bound.topology();
+        auto const topology = bound.topology(bound);
         auto const near = topology.squared_distance(origin, a);
         auto const far = topology.squared_distance(origin, b);
         auto const tie = topology.squared_distance(a, origin);

@@ -12,7 +12,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_SIMPLE_LINEAR_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_IS_SIMPLE_LINEAR_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 #include <algorithm>
 #include <deque>
@@ -201,8 +201,7 @@ private:
 template <typename Linear, typename Strategy>
 inline bool has_self_intersections(Linear const& linear, Strategy const& strategy)
 {
-    using point_type = typename strategies::relate::services::intersection_point_type
-        <Strategy, point_type_t<Linear>>::type;
+    using point_type = typename Strategy::template intersection_point_type<point_type_t<Linear>>;
     using ratio_type = typename strategies::relate::services::segment_ratio_type
         <Strategy, point_type_t<Linear>>::type;
     using turn_info = detail::overlay::turn_info<point_type, ratio_type>;
@@ -216,8 +215,7 @@ inline bool has_self_intersections(Linear const& linear, Strategy const& strateg
         >;
 
     // Compute self turns
-    auto turns = strategies::detail::make_turn_container<std::deque<turn_info>>
-        (strategy);
+    auto turns = strategy.template make_turn_container<std::deque<turn_info>>();
 
     is_acceptable_turn_type predicate(linear, strategy);
     detail::overlay::predicate_based_interrupt_policy

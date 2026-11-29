@@ -33,17 +33,12 @@ namespace detail
 {
 
 
-template <typename GC, typename Strategy = void>
-using gc_make_rtree_box_t = typename strategies::relate::services::box_type
+template <typename GC, typename Strategy>
+using gc_make_rtree_box_t = typename Strategy::template box_type
     <
-        Strategy,
-        geometry::model::point
-            <
-                geometry::coordinate_type_t<GC>,
-                geometry::dimension<GC>::value,
-                geometry::coordinate_system_t<GC>
-            >
-    >::type;
+        geometry::model::point<geometry::coordinate_type_t<GC>, geometry::dimension<GC>::value,
+                               geometry::coordinate_system_t<GC>>
+    >;
 
 
 template <typename GC, typename Strategy>

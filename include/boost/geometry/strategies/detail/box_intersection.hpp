@@ -10,8 +10,6 @@
 #ifndef BOOST_GEOMETRY_STRATEGIES_DETAIL_BOX_INTERSECTION_HPP
 #define BOOST_GEOMETRY_STRATEGIES_DETAIL_BOX_INTERSECTION_HPP
 
-#include <type_traits>
-
 #include <cstddef>
 
 #include <boost/geometry/core/access.hpp>
@@ -67,16 +65,6 @@ struct coordinate_box_intersection
             ::apply(box1, box2, box_out);
     }
 };
-
-template <typename Strategy>
-inline decltype(auto) get_box_intersection(Strategy const& strategy)
-{
-    auto const hook = [](auto const& s) -> decltype(s.box_intersection()) { return s.box_intersection(); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
-        return hook(strategy);
-    else
-        return coordinate_box_intersection{};
-}
 
 }}}} // namespace boost::geometry::strategies::detail
 

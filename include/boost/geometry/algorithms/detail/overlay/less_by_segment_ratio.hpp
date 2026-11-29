@@ -94,8 +94,7 @@ private :
     Geometry2 const& m_geometry2;
     Strategy const& m_strategy;
 
-    using point_type = typename strategies::relate::services::intersection_point_type
-        <Strategy, geometry::point_type_t<Geometry1>>::type;
+    using point_type = typename Strategy::template intersection_point_type<geometry::point_type_t<Geometry1>>;
 
     int compare_position(Indexed const& left, Indexed const& right, std::true_type) const
     {

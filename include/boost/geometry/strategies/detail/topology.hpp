@@ -26,20 +26,10 @@
 namespace boost { namespace geometry { namespace strategies { namespace detail
 {
 
-// Legacy broad-phase padding and signed-measure tests use the same opt-out.
-// Clustering has its own policy: an umbrella can use strict point comparisons
-// before it is bound to an operation, while keeping legacy envelope padding.
-template <typename Strategy, typename = void>
-constexpr bool uses_overlay_tolerance = true;
-
-template <typename Strategy>
-constexpr bool uses_overlay_tolerance<Strategy, std::void_t<decltype(Strategy::uses_overlay_tolerance)>>
-    = Strategy::uses_overlay_tolerance;
-
 template <typename Strategy, typename Box>
 inline void expand_search_envelope(Box& box, Strategy const&)
 {
-    if constexpr (uses_overlay_tolerance<Strategy>)
+    if constexpr (Strategy::uses_overlay_tolerance)
         geometry::detail::expand_by_epsilon(box);
 }
 
@@ -249,16 +239,6 @@ void colocate_cluster(Topology const&, Indices const& indices, Turns& turns)
         for (++it; it != indices.end(); ++it)
             turns[*it].point = point;
     }
-}
-
-template <typename Strategy>
-inline decltype(auto) get_topology(Strategy const& strategy)
-{
-    auto const hook = [](auto const& s) -> decltype(s.topology()) { return s.topology(); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
-        return hook(strategy);
-    else
-        return tolerance_based_topology<Strategy>(strategy);
 }
 
 }}}} // namespace boost::geometry::strategies::detail

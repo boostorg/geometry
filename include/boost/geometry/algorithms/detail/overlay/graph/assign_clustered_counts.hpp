@@ -125,7 +125,7 @@ struct clustered_count_handler
     bool get_segment_points(Operation const& op, point_type const& point_turn,
         point_type& point_from, point_type& point_to)
     {
-        auto const& topology = strategies::detail::get_topology(m_intersection_strategy);
+        auto const& topology = m_intersection_strategy.topology(m_intersection_strategy);
 
         // For a defensive check.
         constexpr int max_iterations = 10;
@@ -438,7 +438,7 @@ struct clustered_count_handler
 
             // Precise measurement, not from the turn, but over the whole intersecting segment.
             // If it is positive (on the left side), it is a spike.
-            int const side = strategies::detail::get_topology(m_intersection_strategy)
+            int const side = m_intersection_strategy.topology(m_intersection_strategy)
                 .side_measure_sign(current.opposite_point, current.point, next.point);
             if (side <= 0)
             {

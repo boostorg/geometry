@@ -18,8 +18,7 @@ using line = bg::model::linestring<point>;
 using segment = bg::model::segment<point>;
 using box = bg::model::box<point>;
 using strategy = bg::strategies::relate::simple_cartesian;
-namespace services = bg::strategies::relate::services;
-static_assert(!services::exact_predicates<strategy>::value, "No certified predicates");
+static_assert(!strategy::exact_predicates, "No certified predicates");
 
 void check_set(multi const& actual, char const* wkt)
 {

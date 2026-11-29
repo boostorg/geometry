@@ -70,7 +70,7 @@ public:
             return false;
         }
         auto const& target = m_turns[target_index];
-        auto const topology = strategies::detail::get_topology(m_intersection_strategy);
+        auto const topology = m_intersection_strategy.topology(m_intersection_strategy);
         if (target.cluster_id == turn.cluster_id
             || topology.same_direction_point(turn.point, target.point))
         {
@@ -126,7 +126,7 @@ private:
         {
             return;
         }
-        auto const topology = strategies::detail::get_topology(m_intersection_strategy);
+        auto const topology = m_intersection_strategy.topology(m_intersection_strategy);
         auto const& cluster_point = m_turns[*cluster.turn_indices.begin()].point;
         point_type vertex;
         bool found = false;
@@ -199,7 +199,7 @@ private:
 
         auto const& target = m_turns[op.enriched.travels_to_ip_index];
         bool target_on_segment = false;
-        auto const topology = strategies::detail::get_topology(m_intersection_strategy);
+        auto const topology = m_intersection_strategy.topology(m_intersection_strategy);
         using has_fraction = stores_fraction<typename Operation::segment_ratio_type>;
         for (auto const& target_op : target.operations)
         {

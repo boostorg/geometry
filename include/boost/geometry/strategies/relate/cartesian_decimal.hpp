@@ -19,8 +19,8 @@ namespace strategies { namespace relate
 // or implicit contraction. Only final float/double output is rounded.
 struct cartesian_decimal : strategies::detail::exact_cartesian::lazy_decimal_detail::kernel<false>
 {
-    template <typename A, typename B, typename Apply>
-    static decltype(auto) with_operands(A const& a, B const& b, Apply&& run)
+    template <typename Strategy, typename A, typename B, typename Apply>
+    static decltype(auto) with_operands(Strategy const&, A const& a, B const& b, Apply&& run)
     {
         return strategies::detail::exact_cartesian::lazy_decimal_detail::apply<false>(
             a, b, std::forward<Apply>(run));

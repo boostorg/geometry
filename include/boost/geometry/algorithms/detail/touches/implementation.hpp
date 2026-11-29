@@ -20,7 +20,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_TOUCHES_IMPLEMENTATION_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_TOUCHES_IMPLEMENTATION_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 
 #include <type_traits>
@@ -41,7 +41,6 @@
 
 #include <boost/geometry/geometries/helper_geometry.hpp>
 
-#include <boost/geometry/strategies/detail/box_topology.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
 #include <boost/geometry/strategies/relate/intersection_types.hpp>
@@ -73,7 +72,7 @@ struct box_box
     template <typename Box1, typename Box2, typename Strategy>
     static inline bool apply(Box1 const& b1, Box2 const& b2, Strategy const& strategy)
     {
-        return strategies::detail::get_box_topology(strategy).touches().apply(b1, b2);
+        return strategy.box_topology().touches().apply(b1, b2);
     }
 };
 
@@ -190,14 +189,12 @@ struct areal_areal
     {
         using point_type = geometry::point_type_t<Geometry1>;
         using mutable_point_type = typename helper_geometry<point_type>::type;
-        using turn_point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, mutable_point_type>::type;
+        using turn_point_type = typename Strategy::template intersection_point_type<mutable_point_type>;
         using ratio_type = typename strategies::relate::services::segment_ratio_type
             <Strategy, turn_point_type>::type;
         using turn_info = detail::overlay::turn_info<turn_point_type, ratio_type>;
 
-        auto turns = strategies::detail::make_turn_container<std::deque<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::deque<turn_info>>();
         detail::touches::areal_interrupt_policy policy;
         geometry::get_turns
             <
@@ -470,8 +467,7 @@ struct self_touches
 
         detail::touches::areal_interrupt_policy policy;
         strategy_type strategy;
-        auto turns = strategies::detail::make_turn_container<std::deque<turn_info>>
-            (strategy);
+        auto turns = strategy.template make_turn_container<std::deque<turn_info>>();
         // TODO: skip_adjacent should be set to false
         detail::self_get_turn_points::get_turns
             <

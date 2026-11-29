@@ -270,24 +270,17 @@ template <typename PointA, typename PointB, typename Point, typename Strategy>
 inline int direction_code(PointA const& a, PointB const& b, Point const& p,
                           Strategy const& strategy)
 {
+    auto const& side = get_side_strategy(strategy);
     auto const hook = [&](auto const& s) -> decltype(s.direction_code(a, b, p))
     { return s.direction_code(a, b, p); };
-    if constexpr (std::is_invocable_v<decltype(hook), Strategy const&>)
+    if constexpr (std::is_invocable_v<decltype(hook), decltype(side)>)
     {
-        return hook(strategy);
+        return hook(side);
     }
     else
     {
-        auto const& side = get_side_strategy(strategy);
-        if constexpr (std::is_invocable_v<decltype(hook), decltype(side)>)
-        {
-            return hook(side);
-        }
-        else
-        {
-            using side_type = std::decay_t<decltype(side)>;
-            return direction_code_impl<typename side_type::cs_tag>::apply(a, b, p);
-        }
+        using side_type = std::decay_t<decltype(side)>;
+        return direction_code_impl<typename side_type::cs_tag>::apply(a, b, p);
     }
 }
 

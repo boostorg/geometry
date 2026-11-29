@@ -16,7 +16,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_OVERLAY_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_OVERLAY_HPP
 
-#include <boost/geometry/strategies/detail/turn_container.hpp>
+#include <boost/geometry/strategies/detail.hpp>
 
 
 #include <deque>
@@ -240,15 +240,13 @@ struct overlay
                 >(geometry1, geometry2, out, strategy);
         }
 
-        using working_geometry_type = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, GeometryOut>::type;
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, geometry::point_type_t<GeometryOut>>::type;
+        using working_geometry_type = typename Strategy::template overlay_geometry_type<GeometryOut>;
+        using point_type = typename Strategy::template intersection_point_type<geometry::point_type_t<GeometryOut>>;
         using turn_info = detail::overlay::traversal_turn_info
         <
             point_type,
             typename strategies::relate::services::segment_ratio_type<Strategy, point_type>::type,
-            typename strategies::relate::services::comparable_distance_type<Strategy, point_type>::type
+            typename Strategy::template comparable_distance_type<point_type>
         >;
         using turn_container_type = std::deque<turn_info>;
 
@@ -262,8 +260,7 @@ struct overlay
                 cluster_info
             >;
 
-        auto turns = strategies::detail::make_turn_container<turn_container_type>
-            (strategy);
+        auto turns = strategy.template make_turn_container<turn_container_type>();
 
         detail::get_turns::no_interrupt_policy policy;
         geometry::get_turns

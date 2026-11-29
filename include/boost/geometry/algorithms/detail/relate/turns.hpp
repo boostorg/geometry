@@ -67,10 +67,7 @@ struct get_turns
     >
     struct turn_info_type
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <
-                Strategy, turn_point_type
-            >::type;
+        using point_type = typename Strategy::template intersection_point_type<turn_point_type>;
         using ratio_type = typename strategies::relate::services::segment_ratio_type
             <
                 Strategy, point_type
@@ -254,7 +251,7 @@ struct less
     {
         static LessOp less_op;
 
-        return strategies::detail::get_topology(m_strategy).same_segment_position(
+        return m_strategy.topology(m_strategy).same_segment_position(
                     left.operations[OpId].fraction,
                     right.operations[OpId].fraction)
                 && m_strategy.relate(left.point, right.point).apply(left.point, right.point)

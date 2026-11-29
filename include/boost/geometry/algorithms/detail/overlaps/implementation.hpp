@@ -32,7 +32,6 @@
 
 #include <boost/geometry/geometries/concepts/check.hpp>
 
-#include <boost/geometry/strategies/detail/box_topology.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
 #include <boost/geometry/strategies/relate/spherical.hpp>
@@ -61,7 +60,7 @@ struct box_box
     template <typename Box1, typename Box2, typename Strategy>
     static inline bool apply(Box1 const& b1, Box2 const& b2, Strategy const& strategy)
     {
-        return strategies::detail::get_box_topology(strategy).overlaps().apply(b1, b2);
+        return strategy.box_topology().overlaps().apply(b1, b2);
     }
 };
 

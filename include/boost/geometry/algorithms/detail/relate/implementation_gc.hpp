@@ -192,18 +192,12 @@ struct gc_gc
                              Result & result,
                              Strategy const& strategy)
     {
-        using mpt1_t = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, typename gc_gc::mpt1_t>::type;
-        using mls1_t = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, typename gc_gc::mls1_t>::type;
-        using mpo1_t = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, typename gc_gc::mpo1_t>::type;
-        using mpt2_t = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, typename gc_gc::mpt2_t>::type;
-        using mls2_t = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, typename gc_gc::mls2_t>::type;
-        using mpo2_t = typename strategies::relate::services::overlay_geometry_type
-            <Strategy, typename gc_gc::mpo2_t>::type;
+        using mpt1_t = typename Strategy::template overlay_geometry_type<typename gc_gc::mpt1_t>;
+        using mls1_t = typename Strategy::template overlay_geometry_type<typename gc_gc::mls1_t>;
+        using mpo1_t = typename Strategy::template overlay_geometry_type<typename gc_gc::mpo1_t>;
+        using mpt2_t = typename Strategy::template overlay_geometry_type<typename gc_gc::mpt2_t>;
+        using mls2_t = typename Strategy::template overlay_geometry_type<typename gc_gc::mls2_t>;
+        using mpo2_t = typename Strategy::template overlay_geometry_type<typename gc_gc::mpo2_t>;
         using tuple1_t = boost::tuple<mpt1_t, mls1_t, mpo1_t>;
         using tuple2_t = boost::tuple<mpt2_t, mls2_t, mpo2_t>;
         using gc1_view_t = random_access_view<Geometry1 const>;
