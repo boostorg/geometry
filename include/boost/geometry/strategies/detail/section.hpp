@@ -185,6 +185,36 @@ struct section_with_tolerance
     }
 };
 
+struct buffer_ring_section
+{
+    static constexpr std::size_t scan_axis = 0;
+
+    template <typename Point>
+    static auto prepare(Point const& point)
+    {
+        return geometry::get<scan_axis>(point);
+    }
+
+    template <typename Section, typename Coordinate>
+    static bool overlaps(Section const& section, Coordinate const& query)
+    {
+        return !section.duplicate
+            && query >= geometry::get<min_corner, scan_axis>(section.bounding_box)
+            && query <= geometry::get<max_corner, scan_axis>(section.bounding_box);
+    }
+
+    template <typename Vertex, typename Coordinate>
+    static bool past_query(int direction, Vertex const& vertex, Coordinate const& query)
+    {
+        Coordinate const coordinate = geometry::get<scan_axis>(vertex);
+        // Winding counts half a crossing at each end of an edge. Do not
+        // stop inside the tolerance used to recognize the shared endpoint.
+        return ((direction == 1 && query < coordinate)
+             || (direction == -1 && query > coordinate))
+            && !math::equals(query, coordinate);
+    }
+};
+
 }}}} // namespace boost::geometry::strategies::detail
 
 #endif // BOOST_GEOMETRY_STRATEGIES_DETAIL_SECTION_HPP

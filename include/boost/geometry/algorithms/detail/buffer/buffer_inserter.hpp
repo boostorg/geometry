@@ -28,7 +28,6 @@
 
 #include <boost/geometry/strategies/detail/direction_code.hpp>
 #include <boost/geometry/algorithms/detail/buffer/buffered_piece_collection.hpp>
-#include <boost/geometry/algorithms/detail/buffer/line_line_intersection.hpp>
 
 #include <boost/geometry/algorithms/num_interior_rings.hpp>
 #include <boost/geometry/algorithms/simplify.hpp>
@@ -163,7 +162,7 @@ struct buffer_range
                     // The corner is convex, we create a join
                     // TODO (future) - avoid a separate vector, add the piece directly
                     output_point_type intersection_point;
-                    if (line_line_intersection::apply(prev_perp1, prev_perp2,
+                    if (strategies.buffer_corner().apply(prev_perp1, prev_perp2,
                                                       perp1, perp2, previous_input,
                                                       segment_strategy.equidistant(),
                                                       intersection_point))

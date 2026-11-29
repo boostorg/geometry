@@ -223,11 +223,8 @@ struct buffered_piece_collection
         {
             geometry::envelope(m_ring, m_box, strategy);
 
-            // create monotonic sections in x-dimension
-            // The dimension is critical because the direction is later used
-            // in the optimization for within checks using winding strategy
-            // and this strategy is scanning in x direction.
-            using dimensions = std::integer_sequence<std::size_t, 0>;
+            using search = decltype(strategy.buffer_section());
+            using dimensions = std::integer_sequence<std::size_t, search::scan_axis>;
             geometry::sectionalize
                 <
                     false, dimensions
