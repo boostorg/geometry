@@ -21,7 +21,7 @@
 #include <boost/geometry/core/tag_cast.hpp>
 #include <boost/geometry/geometries/segment.hpp>
 #include <boost/geometry/strategies/cartesian/point_in_box.hpp>
-#include <boost/geometry/algorithms/detail/convert_point_to_point.hpp>
+#include <boost/geometry/util/convert_point_to_point.hpp>
 #include <boost/geometry/util/math.hpp>
 #include <boost/geometry/util/normalize_spheroidal_coordinates.hpp>
 #include <boost/geometry/util/select_coordinate_type.hpp>

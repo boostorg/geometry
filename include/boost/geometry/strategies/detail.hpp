@@ -28,6 +28,13 @@
 namespace boost { namespace geometry
 {
 
+namespace strategy { namespace intersection
+{
+
+template <typename Box, typename Point>
+class liang_barsky;
+
+}} // namespace strategy::intersection
 
 namespace strategies
 {
@@ -40,6 +47,15 @@ namespace detail
 
 struct umbrella_strategy
 {
+    template <typename Box, typename Point>
+    static strategy::intersection::liang_barsky<Box, Point> clip(Box const& box)
+    {
+        return strategy::intersection::liang_barsky<Box, Point>(box);
+    }
+
+    template <typename Input, typename Output>
+    static inline void convert_output(Input const& input, Output& output);
+
     static coordinate_box_intersection box_intersection() { return {}; }
     static coordinate_box_topology box_topology() { return {}; }
     static sweep_clustering clustering() { return {}; }
@@ -80,6 +96,8 @@ public:
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
     using umbrella_strategy::clustering;
+    using umbrella_strategy::clip;
+    using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
     using umbrella_strategy::expand_search_envelope;
@@ -121,6 +139,8 @@ public:
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
     using umbrella_strategy::clustering;
+    using umbrella_strategy::clip;
+    using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
     using umbrella_strategy::expand_search_envelope;
@@ -145,6 +165,8 @@ public:
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
     using umbrella_strategy::clustering;
+    using umbrella_strategy::clip;
+    using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
     using umbrella_strategy::expand_search_envelope;

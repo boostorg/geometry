@@ -28,6 +28,7 @@
 #include <boost/geometry/algorithms/convert.hpp>
 #include <boost/geometry/algorithms/detail/point_on_border.hpp>
 #include <boost/geometry/algorithms/detail/overlay/clip_linestring.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 #include <boost/geometry/algorithms/detail/overlay/follow.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_intersection_points.hpp>
 #include <boost/geometry/algorithms/detail/overlay/isolated_point_output.hpp>
@@ -51,7 +52,6 @@
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
 
-#include <boost/geometry/views/segment_view.hpp>
 #include <boost/geometry/views/detail/boundary_view.hpp>
 
 #if defined(BOOST_GEOMETRY_DEBUG_FOLLOW)
@@ -101,7 +101,7 @@ struct intersection_segment_segment_point
         for (std::size_t i = 0; i < is.count; i++)
         {
             PointOut p;
-            geometry::convert(is.intersections[i], p);
+            strategy.convert_output(is.intersections[i], p);
             *out++ = p;
         }
         return out;
@@ -650,11 +650,11 @@ struct intersection_insert
     template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(Linestring const& linestring,
             Box const& box,
-            OutputIterator out, Strategy const& )
+            OutputIterator out, Strategy const& strategy)
     {
-        strategy::intersection::liang_barsky<Box, point_type_t<GeometryOut>> lb_strategy;
+        auto const clipping = strategy.template clip<Box, point_type_t<GeometryOut>>(box);
         return detail::intersection::clip_range_with_box
-            <GeometryOut>(box, linestring, out, lb_strategy);
+            <GeometryOut>(linestring, out, clipping);
     }
 };
 
@@ -728,13 +728,11 @@ struct intersection_insert
     template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(Segment const& segment,
             Box const& box,
-            OutputIterator out, Strategy const& )
+            OutputIterator out, Strategy const& strategy)
     {
-        geometry::segment_view<Segment> range(segment);
-
-        strategy::intersection::liang_barsky<Box, point_type_t<GeometryOut>> lb_strategy;
+        auto const clipping = strategy.template clip<Box, point_type_t<GeometryOut>>(box);
         return detail::intersection::clip_range_with_box
-            <GeometryOut>(box, range, out, lb_strategy);
+            <GeometryOut>(segment, out, clipping);
     }
 };
 

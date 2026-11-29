@@ -11,8 +11,8 @@
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_CONVERT_POINT_TO_POINT_HPP
-#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_CONVERT_POINT_TO_POINT_HPP
+#ifndef BOOST_GEOMETRY_UTIL_CONVERT_POINT_TO_POINT_HPP
+#define BOOST_GEOMETRY_UTIL_CONVERT_POINT_TO_POINT_HPP
 
 // Note: extracted from "convert.hpp" to avoid circular references convert/append
 
@@ -71,4 +71,4 @@ inline void convert_point_to_point(Source const& source, Destination& destinatio
 
 }} // namespace boost::geometry
 
-#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_CONVERT_POINT_TO_POINT_HPP
+#endif // BOOST_GEOMETRY_UTIL_CONVERT_POINT_TO_POINT_HPP
