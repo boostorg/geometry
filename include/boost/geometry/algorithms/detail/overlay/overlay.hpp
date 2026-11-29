@@ -286,7 +286,7 @@ struct overlay
         cluster_type clusters;
 
         // Handle colocations, gathering clusters and (below) their properties.
-        detail::overlay::handle_colocations(turns, clusters);
+        detail::overlay::handle_colocations(turns, clusters, strategy);
 
 
         detail::overlay::enrich_discard_turns<OverlayType>(

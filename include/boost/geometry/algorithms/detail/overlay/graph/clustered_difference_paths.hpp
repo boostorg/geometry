@@ -14,7 +14,7 @@
 #include <utility>
 
 #include <boost/geometry/algorithms/detail/direction_code.hpp>
-#include <boost/geometry/algorithms/detail/overlay/approximately_equals.hpp>
+#include <boost/geometry/strategies/detail/approximately_equals.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_ring.hpp>
@@ -76,9 +76,9 @@ public:
         }
         auto const& target = m_turns[target_index];
         static ct_type const tolerance
-            = common_approximately_equals_epsilon_multiplier<ct_type>::value();
+            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
         if (target.cluster_id == turn.cluster_id
-            || approximately_equals(turn.point, target.point, tolerance))
+            || strategies::detail::approximately_equals(turn.point, target.point, tolerance))
         {
             // Shared-target round trips can enclose different areas.
             return false;
@@ -130,7 +130,7 @@ private:
             return;
         }
         static ct_type const tolerance
-            = common_approximately_equals_epsilon_multiplier<ct_type>::value();
+            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
         auto const& cluster_point = m_turns[*cluster.turn_indices.begin()].point;
         point_type vertex;
         bool found = false;
@@ -155,7 +155,7 @@ private:
                 point_type candidate;
                 geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                     op.seg_id, at_start ? 0 : 1, candidate);
-                if (! approximately_equals(cluster_point, candidate, tolerance))
+                if (! strategies::detail::approximately_equals(cluster_point, candidate, tolerance))
                 {
                     continue;
                 }
@@ -191,7 +191,7 @@ private:
         auto const& target = m_turns[op.enriched.travels_to_ip_index];
         bool target_on_segment = false;
         static ct_type const tolerance
-            = common_approximately_equals_epsilon_multiplier<ct_type>::value();
+            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
         using cs_tag = typename Strategy::cs_tag;
         for (auto const& target_op : target.operations)
         {
@@ -207,8 +207,8 @@ private:
             point_type start, end;
             geometry::copy_segment_points<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 target_op.seg_id, start, end);
-            target_on_segment = approximately_equals(to, start, tolerance)
-                || approximately_equals(to, end, tolerance)
+            target_on_segment = strategies::detail::approximately_equals(to, start, tolerance)
+                || strategies::detail::approximately_equals(to, end, tolerance)
                 || (detail::direction_code<cs_tag>(start, end, to) <= 0
                     && detail::direction_code<cs_tag>(end, start, to) <= 0);
             if (target_on_segment)
@@ -250,16 +250,16 @@ private:
             point_type point;
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, offset, point);
-            if (approximately_equals(previous, point, tolerance))
+            if (strategies::detail::approximately_equals(previous, point, tolerance))
             {
                 // A source vertex and its clustered turn can differ slightly.
                 continue;
             }
-            if (approximately_equals(point, to, tolerance))
+            if (strategies::detail::approximately_equals(point, to, tolerance))
             {
                 point = to;
             }
-            if (approximately_equals(previous, to, tolerance)
+            if (strategies::detail::approximately_equals(previous, to, tolerance)
                 || side_strategy.apply(from, to, point) != 0
                 || detail::direction_code<cs_tag>(to, previous, point) > 0
                 || detail::direction_code<cs_tag>(previous, to, point) > 0)

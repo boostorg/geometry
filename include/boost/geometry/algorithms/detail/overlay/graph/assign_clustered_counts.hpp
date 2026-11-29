@@ -10,7 +10,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_ASSIGN_CLUSTERED_COUNTS_HPP
 
 #include <boost/geometry/algorithms/detail/position_code.hpp>
-#include <boost/geometry/algorithms/detail/overlay/approximately_equals.hpp>
+#include <boost/geometry/strategies/detail/approximately_equals.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
@@ -132,7 +132,7 @@ struct clustered_count_handler
     {
         // Use the coordinate type, but if it is too small (e.g. std::int16), use a double
         static const ct_type tolerance
-            = common_approximately_equals_epsilon_multiplier<ct_type>::value();
+            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
 
         // For a defensive check.
         constexpr int max_iterations = 10;
@@ -142,14 +142,14 @@ struct clustered_count_handler
         {
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, from_offset--, point_from);
-        } while (approximately_equals(point_from, point_turn, tolerance) && from_offset > -max_iterations);
+        } while (strategies::detail::approximately_equals(point_from, point_turn, tolerance) && from_offset > -max_iterations);
 
         int to_offset = 1;
         do
         {
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, to_offset++, point_to);
-        } while (approximately_equals(point_to, point_turn, tolerance) && to_offset < max_iterations);
+        } while (strategies::detail::approximately_equals(point_to, point_turn, tolerance) && to_offset < max_iterations);
 
         return from_offset < -1 || to_offset > 2;
     }

@@ -14,6 +14,7 @@
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/strategies/detail/box_intersection.hpp>
 #include <boost/geometry/strategies/detail/box_topology.hpp>
+#include <boost/geometry/strategies/detail/clustering.hpp>
 #include <boost/geometry/strategies/detail/section.hpp>
 #include <boost/geometry/strategies/geographic/parameters.hpp>
 #include <boost/geometry/strategies/spherical/get_radius.hpp>
@@ -40,6 +41,7 @@ struct umbrella_strategy
 {
     static coordinate_box_intersection box_intersection() { return {}; }
     static coordinate_box_topology box_topology() { return {}; }
+    static sweep_clustering clustering() { return {}; }
     static section_with_tolerance section() { return {}; }
 
     template <typename Box>
@@ -75,6 +77,7 @@ public:
     using cs_tag = spherical_tag;
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
+    using umbrella_strategy::clustering;
     using umbrella_strategy::section;
     using umbrella_strategy::expand_search_envelope;
 
@@ -114,6 +117,7 @@ public:
     using cs_tag = spherical_tag;
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
+    using umbrella_strategy::clustering;
     using umbrella_strategy::section;
     using umbrella_strategy::expand_search_envelope;
 
@@ -136,6 +140,7 @@ public:
     using cs_tag = geographic_tag;
     using umbrella_strategy::box_intersection;
     using umbrella_strategy::box_topology;
+    using umbrella_strategy::clustering;
     using umbrella_strategy::section;
     using umbrella_strategy::expand_search_envelope;
 

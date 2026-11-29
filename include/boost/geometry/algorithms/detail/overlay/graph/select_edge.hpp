@@ -10,7 +10,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_SELECT_EDGE_HPP
 
 #include <boost/core/ignore_unused.hpp>
-#include <boost/geometry/algorithms/detail/overlay/approximately_equals.hpp>
+#include <boost/geometry/strategies/detail/approximately_equals.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
@@ -70,7 +70,7 @@ private:
     point_type walk_to_point_after_turn(Operation const& op, point_type const& turn_point) const
     {
         static const coor_type tolerance
-            = common_approximately_equals_epsilon_multiplier<coor_type>::value();
+            = strategies::detail::common_approximately_equals_epsilon_multiplier<coor_type>::value();
         int offset = 1;
         point_type point;
         do
@@ -78,7 +78,7 @@ private:
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, offset, point);
             ++offset;
-        } while (approximately_equals(point, turn_point, tolerance) && offset < 10);
+        } while (strategies::detail::approximately_equals(point, turn_point, tolerance) && offset < 10);
         return point;
     }
 

@@ -887,7 +887,7 @@ struct buffered_piece_collection
 
     inline void handle_colocations()
     {
-        detail::overlay::handle_colocations(m_turns, m_clusters);
+        detail::overlay::handle_colocations(m_turns, m_clusters, m_strategy);
     }
 
     template <typename Visitor>
