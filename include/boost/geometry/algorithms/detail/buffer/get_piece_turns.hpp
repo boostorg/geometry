@@ -264,7 +264,10 @@ class piece_turn_visitor
                         detail::overlay::assign_policy_only_start_turns
                     >;
 
-                turn_policy::apply(unique_sub_range1, unique_sub_range2,
+                turn_policy::apply(make_oriented_edge<false>(unique_sub_range1, ring1,
+                                       the_model.operations[0].seg_id.segment_index),
+                                   make_oriented_edge<false>(unique_sub_range2, ring2,
+                                       the_model.operations[1].seg_id.segment_index),
                                    the_model,
                                    m_strategy,
                                    std::back_inserter(m_turns));

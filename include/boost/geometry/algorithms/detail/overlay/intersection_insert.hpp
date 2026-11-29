@@ -38,7 +38,7 @@
 #include <boost/geometry/algorithms/detail/overlay/pointlike_linear.hpp>
 #include <boost/geometry/algorithms/detail/overlay/pointlike_pointlike.hpp>
 #include <boost/geometry/algorithms/detail/overlay/range_in_geometry.hpp>
-#include <boost/geometry/algorithms/detail/overlay/segment_as_subrange.hpp>
+#include <boost/geometry/views/detail/segment_as_subrange.hpp>
 
 #include <boost/geometry/core/point_order.hpp>
 #include <boost/geometry/core/reverse_dispatch.hpp>
@@ -91,8 +91,10 @@ struct intersection_segment_segment_point
         detail::segment_as_subrange<Segment1> sub_range1(segment1);
         detail::segment_as_subrange<Segment2> sub_range2(segment2);
 
-        intersection_return_type
-            is = strategy.relate().apply(sub_range1, sub_range2, policy_type());
+        auto const is = strategy.segments().contacts(
+            detail::make_oriented_edge<false>(sub_range1, segment1, 0),
+            detail::make_oriented_edge<false>(sub_range2, segment2, 0),
+            policy_type());
 
         for (std::size_t i = 0; i < is.count; i++)
         {

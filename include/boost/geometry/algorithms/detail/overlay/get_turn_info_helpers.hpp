@@ -123,8 +123,8 @@ public:
         , m_range_q(range_q)
         , m_side_calc(range_p, range_q, umbrella_strategy)
         , m_swapped_side_calc(range_q, range_p, umbrella_strategy)
-        , m_result(umbrella_strategy.relate()
-                        .apply(range_p, range_q, intersection_policy_type()))
+        , m_result(umbrella_strategy.segments()
+                        .contacts(range_p, range_q, intersection_policy_type()))
     {}
 
     inline bool p_is_last_segment() const { return m_range_p.is_last_segment(); }

@@ -37,6 +37,7 @@
 #include <boost/geometry/algorithms/detail/sections/range_by_section.hpp>
 #include <boost/geometry/algorithms/detail/sections/section_box_policies.hpp>
 #include <boost/geometry/algorithms/detail/sections/sectionalize.hpp>
+#include <boost/geometry/views/detail/oriented_edge.hpp>
 
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/core/coordinate_dimension.hpp>
@@ -263,8 +264,10 @@ public :
             return true;
         }
 
-        range1_view const view1(range_by_section(geometry1, sec1));
-        range2_view const view2(range_by_section(geometry2, sec2));
+        auto const& range1 = range_by_section(geometry1, sec1);
+        auto const& range2 = range_by_section(geometry2, sec2);
+        range1_view const view1(range1);
+        range2_view const view2(range2);
 
         range1_iterator begin_range_1 = boost::begin(view1);
         range1_iterator end_range_1 = boost::end(view1);
@@ -369,7 +372,8 @@ public :
 
                     std::size_t const size_before = boost::size(turns);
 
-                    TurnPolicy::apply(unique_sub_range1, unique_sub_range2,
+                    TurnPolicy::apply(make_oriented_edge<Reverse1>(unique_sub_range1, range1, index1),
+                                      make_oriented_edge<Reverse2>(unique_sub_range2, range2, index2),
                                       ti, strategy,
                                       std::back_inserter(turns));
 
@@ -655,6 +659,7 @@ struct get_turns_cs
 
             get_turns_with_box(seg_id, source_id2,
                     view_unique_sub_range,
+                    range, box,
                     box_points,
                     intersection_strategy,
                     turns,
@@ -674,7 +679,7 @@ private:
     >
     static inline void get_turns_with_box(segment_identifier const& seg_id, int source_id2,
             unique_sub_range_from_view_policy const& range_unique_sub_range,
-            box_array const& box,
+            Range const& range, Box const& box, box_array const& box_points,
             IntersectionStrategy const& intersection_strategy,
             // Output
             Turns& turns,
@@ -689,27 +694,28 @@ private:
         turn_info ti;
         ti.operations[0].seg_id = seg_id;
 
-        unique_sub_range_from_box_policy box_unique_sub_range(box);
+        unique_sub_range_from_box_policy box_unique_sub_range(box_points);
+        auto const edge = make_oriented_edge<ReverseRange>(range_unique_sub_range, range, seg_id.segment_index);
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 0);
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 0),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 1);
         box_unique_sub_range.next();
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 1),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 2);
         box_unique_sub_range.next();
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 2),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 3);
         box_unique_sub_range.next();
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 3),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
