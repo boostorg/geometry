@@ -339,6 +339,7 @@ int test_main(int, char* [])
 
     TEST_CASE(issue_1471);
     TEST_CASE(issue_1487);
+    TEST_CASE(issue_1506);
     TEST_CASE(clustered_near_collinear_exit);
 
     return 0;
