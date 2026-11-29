@@ -303,6 +303,10 @@ void test_all()
     test_one<polygon_type, polygon_type>("square_simplex05", square_simplex, join_miter, end_flat, 0.0, -0.5);
     test_one<polygon_type, polygon_type>("square_simplex06", square_simplex, join_miter, end_flat, 0.0, -0.6);
 
+    test_one<polygon_type, polygon_type>("collapsed_hole_miter",
+            "POLYGON((96 0,96 96,0 96,0 0,96 0),(20 60,16 60,24 54,24 51,12 60,12 66,20 60))",
+            bg::strategy::buffer::join_miter(5.0), end_flat, 1, 0, 14400.0, 12.0);
+
     test_one<polygon_type, polygon_type>("concave_simplex", concave_simplex, join_round, end_flat, 14.5616, 0.5);
     test_one<polygon_type, polygon_type>("concave_simplex", concave_simplex, join_miter, end_flat, 16.3861, 0.5);
 
@@ -651,7 +655,7 @@ void test_all()
         // It can be fixed by defining BOOST_GEOMETRY_CONCEPT_FIX_ARRIVAL
         // (but that causes some other regressions: rt_w27, rt_w29)
         test_one<polygon_type, polygon_type>("issue_1262_1", issue_1262, join_round4, end_round4, 8.9161, -1.0);
-#endif        
+#endif
         test_one<polygon_type, polygon_type>("issue_1262_2", issue_1262, join_round4, end_round4, 62.5276, -0.8);
         test_one<polygon_type, polygon_type>("issue_1262_3", issue_1262, join_round4, end_round4, 193.47288, -0.4);
     }

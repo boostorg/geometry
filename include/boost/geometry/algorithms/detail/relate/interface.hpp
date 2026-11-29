@@ -26,8 +26,10 @@
 #include <boost/geometry/geometries/adapted/boost_variant.hpp>
 #include <boost/geometry/geometries/concepts/check.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/strategies/detail/cartesian_exact_default.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
+#include <boost/geometry/strategies/detail/operation_binding.hpp>
 #include <boost/geometry/util/sequence.hpp>
 #include <boost/geometry/util/type_traits.hpp>
 
@@ -173,11 +175,12 @@ struct relate
                              ResultHandler & handler,
                              Strategy const& strategy)
     {
-        dispatch::relate
-            <
-                Geometry1,
-                Geometry2
-            >::apply(geometry1, geometry2, handler, strategy);
+        strategies::detail::with_predicate_operands(strategy, geometry1, geometry2,
+            [&](auto const& a, auto const& b, auto const& bound)
+        {
+            dispatch::relate<util::remove_cref_t<decltype(a)>, util::remove_cref_t<decltype(b)>>
+                ::apply(a, b, handler, bound);
+        });
     }
 };
 
@@ -209,17 +212,20 @@ struct relate<default_strategy, false>
                              ResultHandler & handler,
                              default_strategy)
     {
-        typedef typename strategies::relate::services::default_strategy
-            <
-                Geometry1,
-                Geometry2
-            >::type strategy_type;
-
-        dispatch::relate
-            <
-                Geometry1,
-                Geometry2
-            >::apply(geometry1, geometry2, handler, strategy_type());
+#ifdef BOOST_GEOMETRY_DETAIL_HAS_CARTESIAN_EXACT_DEFAULT
+        namespace exact = detail::cartesian_exact_default;
+        if constexpr (exact::admits_relation<Geometry1, Geometry2>)
+        {
+            using strategy_type = exact::strategy<Geometry1, Geometry2>;
+            relate<strategy_type>::apply(geometry1, geometry2, handler, strategy_type());
+        }
+        else
+#endif
+        {
+            using strategy_type = typename strategies::relate::services::default_strategy
+                <Geometry1, Geometry2>::type;
+            dispatch::relate<Geometry1, Geometry2>::apply(geometry1, geometry2, handler, strategy_type());
+        }
     }
 };
 

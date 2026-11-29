@@ -17,6 +17,7 @@
 #include <boost/geometry/algorithms/detail/relate/result.hpp>
 #include <boost/geometry/algorithms/detail/relate/topology_check.hpp>
 #include <boost/geometry/algorithms/detail/within/point_in_geometry.hpp>
+#include <boost/geometry/strategies/detail/point_location.hpp>
 
 #include <boost/geometry/util/condition.hpp>
 
@@ -37,7 +38,7 @@ struct point_geometry
     template <typename Result, typename Strategy>
     static inline void apply(Point const& point, Geometry const& geometry, Result & result, Strategy const& strategy)
     {
-        int pig = detail::within::point_in_geometry(point, geometry, strategy);
+        int const pig = static_cast<int>(strategies::detail::locate(strategy, point, geometry, 0));
 
         if ( pig > 0 ) // within
         {

@@ -34,34 +34,31 @@ namespace detail { namespace overlay {
 
 template<typename AssignPolicy>
 struct get_turn_info_linear_areal
+    : turn_info_dispatch<true, false, get_turn_info_linear_areal<AssignPolicy>>
 {
     // Currently only Linear spikes are handled
     // Areal spikes are ignored
     static const bool handle_spikes = true;
 
-    template
-    <
-        typename UniqueSubRange1,
-        typename UniqueSubRange2,
-        typename TurnInfo,
-        typename UmbrellaStrategy,
-        typename OutputIterator
-    >
-    static inline OutputIterator apply(
-                UniqueSubRange1 const& range_p,
-                UniqueSubRange2 const& range_q,
+    template <typename A, typename B,
+              typename TurnInfo, typename UmbrellaStrategy, typename OutputIterator>
+    static inline OutputIterator apply_with_contacts(
+                A const& a,
+                B const& b,
                 TurnInfo const& tp_model,
                 UmbrellaStrategy const& umbrella_strategy,
                 OutputIterator out)
     {
+        auto const& range_p = a.subrange;
+        auto const& range_q = b.subrange;
         using inters_info = intersection_info
             <
-                UniqueSubRange1, UniqueSubRange2,
+                A, B,
                 typename TurnInfo::point_type,
                 UmbrellaStrategy
             >;
 
-        inters_info inters(range_p, range_q, umbrella_strategy);
+        inters_info inters(a, b, umbrella_strategy);
 
         char const method = inters.d_info().how;
 

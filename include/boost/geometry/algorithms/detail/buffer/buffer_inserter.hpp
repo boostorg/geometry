@@ -26,9 +26,9 @@
 #include <boost/range/size.hpp>
 #include <boost/range/value_type.hpp>
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
+#include <boost/geometry/strategies/detail/direction_code.hpp>
 #include <boost/geometry/algorithms/detail/buffer/buffered_piece_collection.hpp>
-#include <boost/geometry/algorithms/detail/buffer/line_line_intersection.hpp>
+#include <boost/geometry/geometries/segment.hpp>
 
 #include <boost/geometry/algorithms/num_interior_rings.hpp>
 #include <boost/geometry/algorithms/simplify.hpp>
@@ -162,14 +162,14 @@ struct buffer_range
                 {
                     // The corner is convex, we create a join
                     // TODO (future) - avoid a separate vector, add the piece directly
-                    output_point_type intersection_point;
-                    if (line_line_intersection::apply(prev_perp1, prev_perp2,
-                                                      perp1, perp2, previous_input,
-                                                      segment_strategy.equidistant(),
-                                                      intersection_point))
+                    using edge = geometry::model::referring_segment<output_point_type const>;
+                    auto const corner = strategies.corner_intersection(
+                        edge(prev_perp1, prev_perp2), edge(perp1, perp2), previous_input,
+                        segment_strategy.equidistant());
+                    if (corner)
                     {
                         std::vector<output_point_type> range_out;
-                        if (join_strategy.apply(intersection_point,
+                        if (join_strategy.apply(*corner,
                                     previous_input, prev_perp2, perp1,
                                     distance.apply(previous_input, input, side),
                                     range_out))
@@ -189,7 +189,7 @@ struct buffer_range
             output_point_type const& p1,
             output_point_type const& p2)
     {
-        return direction_code<cs_tag_t<output_point_type>>(p0, p1, p2) == 1;
+        return strategies::detail::direction_code_impl<cs_tag_t<output_point_type>>::apply(p0, p1, p2) == 1;
     }
 
     template <typename Strategies>
@@ -397,7 +397,6 @@ inline void buffer_point(Point const& point, Collection& collection,
     std::vector<OutputPointType> range_out;
     point_strategy.apply(point, distance_strategy, range_out);
     collection.add_piece(geometry::strategy::buffer::buffered_point, range_out, false);
-    collection.set_piece_center(point);
     collection.finish_ring(geometry::strategy::buffer::result_normal);
 }
 
@@ -916,7 +915,7 @@ template
     typename Strategies,
     typename VisitPiecesPolicy
 >
-inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator out,
+inline void buffer_inserter_with_piece_strategy(GeometryInput const& geometry_input, OutputIterator out,
         DistanceStrategy const& distance_strategy,
         SegmentStrategy const& segment_strategy,
         JoinStrategy const& join_strategy,
@@ -927,6 +926,11 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
     )
 {
     boost::ignore_unused(visit_pieces_policy);
+    static_assert(!Strategies::assumes_simplicity,
+                  "Buffer pieces are not in general position");
+    static_assert(!Strategies::exact_predicates
+                 || strategies::buffer::services::is_constant_distance<DistanceStrategy>::value,
+                  "Exact buffer topology requires a constant distance for each side");
 
     using collection_type = detail::buffer::buffered_piece_collection
         <
@@ -947,7 +951,7 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
         >::apply(geometry_input, collection,
                  distance_strategy, segment_strategy, join_strategy,
                  end_strategy, point_strategy,
-                 strategies);
+                 strategies::buffer::detail::generation_strategy(strategies, 0));
 
     collection.get_turns();
     if BOOST_GEOMETRY_CONSTEXPR (areal)
@@ -988,7 +992,10 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
     {
         reverse = ! reverse;
     }
-    if (reverse)
+    constexpr bool reverse_on_output = !std::is_same<typename collection_type::working_ring,
+        geometry::ring_type_t<GeometryOutput>>::value;
+    // Retained turn records still refer to the unreversed supports.
+    if (reverse && !reverse_on_output)
     {
         collection.reverse();
     }
@@ -997,15 +1004,36 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
     {
         if (distance_strategy.negative())
         {
-            collection.discard_nonintersecting_deflated_rings();
+            collection.discard_nonintersecting_deflated_rings(reverse && reverse_on_output);
         }
     }
 
-    collection.template assign<GeometryOutput>(out);
+    collection.template assign<GeometryOutput>(out, reverse && reverse_on_output);
 
     // Visit collection again
     // phase 2: rings (after traversing)
     visit_pieces_policy.apply(const_collection, 2);
+}
+
+template
+<
+    typename GeometryOutput, typename GeometryInput, typename OutputIterator,
+    typename DistanceStrategy, typename SegmentStrategy, typename JoinStrategy,
+    typename EndStrategy, typename PointStrategy, typename Strategies, typename VisitPiecesPolicy
+>
+inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator out,
+        DistanceStrategy const& distance_strategy, SegmentStrategy const& segment_strategy,
+        JoinStrategy const& join_strategy, EndStrategy const& end_strategy,
+        PointStrategy const& point_strategy, Strategies const& strategies,
+        VisitPiecesPolicy& visitor)
+{
+    using rings = buffered_ring_collection<buffered_ring<geometry::ring_type_t<GeometryOutput>>>;
+    strategies::buffer::detail::with_piece_strategy<rings>(strategies, [&](auto const& bound)
+    {
+        buffer_inserter_with_piece_strategy<GeometryOutput>(geometry_input, out,
+            distance_strategy, segment_strategy, join_strategy, end_strategy, point_strategy,
+            bound, visitor);
+    }, 0);
 }
 
 template

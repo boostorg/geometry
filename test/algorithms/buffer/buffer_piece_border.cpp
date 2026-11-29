@@ -105,7 +105,7 @@ Border setup_piece_border(Ring& ring, Ring& original,
 
     bg::strategies::buffer::cartesian<> strategy;
 
-    border.get_properties_of_border(false, point_type(), strategy);
+    border.get_properties_of_border(strategy);
 
     border.get_properties_of_offsetted_ring_part(strategy);
 
@@ -119,7 +119,7 @@ void test_rectangle_properties()
     typedef bg::detail::buffer::piece_border<ring_type, Point> border_type;
 
     border_type empty;
-    BOOST_CHECK_MESSAGE(empty.ring_or_original_empty(), "piece should be empty");
+    BOOST_CHECK_MESSAGE(!empty.has_border(), "piece should be empty");
 
     ring_type offsetted, original;
     border_type border = setup_piece_border<border_type>(offsetted, original,
@@ -134,7 +134,7 @@ void test_rectangle_properties()
                         "expected: " << expected
                         << " detected: " << outline_wkt);
 
-    BOOST_CHECK_MESSAGE(! border.ring_or_original_empty(),
+    BOOST_CHECK_MESSAGE(border.has_border(),
                         "piece should not be empty");
 
     // Check border-properties functionality (envelope, radius)
@@ -412,7 +412,7 @@ void test_segment_range()
             for (int y = 0; y <= 4; ++y)
             {
                 typename strategy::state_type state;
-                strategy::apply(Point(0, y * direction), s1, s2,
+                strategy{}.apply(Point(0, y * direction), s1, s2,
                                 place, false, state);
                 BOOST_CHECK_EQUAL(state.count_on_origin + state.count_on_offsetted
                                     + state.count_on_edge,

@@ -149,7 +149,8 @@ struct disjoint_segment_box_sphere_or_spheroid
             std::swap(lat1, lat2);
         }
 
-        geometry::model::box<segment_point_type> box_seg;
+        using segment_box_type = model::box<segment_point_type>;
+        segment_box_type box_seg;
 
         strategy::envelope::detail::envelope_segment_impl
             <

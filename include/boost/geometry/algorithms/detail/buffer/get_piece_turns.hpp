@@ -25,8 +25,8 @@
 #include <boost/geometry/algorithms/detail/disjoint/box_box.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turn_info.hpp>
-#include <boost/geometry/algorithms/detail/sections/section_functions.hpp>
 #include <boost/geometry/algorithms/detail/buffer/buffer_policies.hpp>
+#include <boost/geometry/views/detail/oriented_edge.hpp>
 
 
 namespace boost { namespace geometry
@@ -40,15 +40,17 @@ namespace detail { namespace buffer
 // Implements a unique_sub_range for a buffered piece,
 // the range can return subsequent points
 // known as "i", "j" and "k" (and further),  indexed as 0,1,2,3
-template <typename Ring>
+template <typename Ring, typename Strategy>
 struct unique_sub_range_from_piece
 {
     using iterator_type = typename boost::range_iterator<Ring const>::type;
     using point_type = geometry::point_type_t<Ring const>;
 
     unique_sub_range_from_piece(Ring const& ring,
-                                iterator_type iterator_at_i, iterator_type iterator_at_j)
+                                iterator_type iterator_at_i, iterator_type iterator_at_j,
+                                Strategy const& strategy)
         : m_ring(ring)
+        , m_strategy(strategy)
         , m_iterator_at_i(iterator_at_i)
         , m_iterator_at_j(iterator_at_j)
         , m_point_retrieved(false)
@@ -99,7 +101,7 @@ private :
 
         // TODO: we could also use piece-boundaries
         // to check if the point equals the last one
-        while (geometry::equals(*it, *result))
+        while (geometry::equals(*it, *result, m_strategy))
         {
             circular_advance_one(result);
         }
@@ -107,6 +109,7 @@ private :
     }
 
     Ring const& m_ring;
+    Strategy const& m_strategy;
     iterator_type m_iterator_at_i;
     iterator_type m_iterator_at_j;
     mutable iterator_type m_iterator_at_k;
@@ -118,7 +121,8 @@ template
     typename Pieces,
     typename Rings,
     typename Turns,
-    typename Strategy
+    typename Strategy,
+    typename SectionStrategy
 >
 class piece_turn_visitor
 {
@@ -126,6 +130,7 @@ class piece_turn_visitor
     Rings const& m_rings;
     Turns& m_turns;
     Strategy const& m_strategy;
+    SectionStrategy const& m_section_strategy;
 
     template <typename Piece>
     inline bool is_adjacent(Piece const& piece1, Piece const& piece2) const
@@ -158,9 +163,8 @@ class piece_turn_visitor
     {
         for(; it_begin != it_beyond
                 && it_begin + 1 != it_beyond
-                && detail::section::preceding<Dimension>(dir, *(it_begin + 1),
-                                                         this_bounding_box,
-                                                         other_bounding_box);
+                && m_section_strategy.template preceding<Dimension>
+                    (dir, *(it_begin + 1), this_bounding_box, other_bounding_box);
             ++it_begin, index++)
         {}
     }
@@ -174,8 +178,8 @@ class piece_turn_visitor
             && it_beyond - 1 != it_begin
             && it_beyond - 2 != it_begin)
         {
-            if (detail::section::exceeding<Dimension>(dir, *(it_beyond - 2),
-                        this_bounding_box, other_bounding_box))
+            if (m_section_strategy.template preceding<Dimension>
+                (-dir, *(it_beyond - 2), this_bounding_box, other_bounding_box))
             {
                 --it_beyond;
             }
@@ -252,21 +256,26 @@ class piece_turn_visitor
             the_model.operations[1].seg_id = piece2.first_seg_id;
             the_model.operations[1].seg_id.segment_index = index2; // override
 
-            unique_sub_range_from_piece<ring_type> unique_sub_range1(ring1, prev1, it1);
+            unique_sub_range_from_piece<ring_type, Strategy>
+                unique_sub_range1(ring1, prev1, it1, m_strategy);
 
             auto it2 = it2_first;
             for (auto prev2 = it2++;
                     it2 != it2_beyond;
                     prev2 = it2++, the_model.operations[1].seg_id.segment_index++)
             {
-                unique_sub_range_from_piece<ring_type> unique_sub_range2(ring2, prev2, it2);
+                unique_sub_range_from_piece<ring_type, Strategy>
+                    unique_sub_range2(ring2, prev2, it2, m_strategy);
 
                 using turn_policy = detail::overlay::get_turn_info
                     <
                         detail::overlay::assign_policy_only_start_turns
                     >;
 
-                turn_policy::apply(unique_sub_range1, unique_sub_range2,
+                turn_policy::apply(make_oriented_edge<false>(unique_sub_range1, ring1,
+                                       the_model.operations[0].seg_id.segment_index),
+                                   make_oriented_edge<false>(unique_sub_range2, ring2,
+                                       the_model.operations[1].seg_id.segment_index),
                                    the_model,
                                    m_strategy,
                                    std::back_inserter(m_turns));
@@ -279,11 +288,13 @@ public:
     piece_turn_visitor(Pieces const& pieces,
             Rings const& ring_collection,
             Turns& turns,
-            Strategy const& strategy)
+            Strategy const& strategy,
+            SectionStrategy const& section_strategy)
         : m_pieces(pieces)
         , m_rings(ring_collection)
         , m_turns(turns)
         , m_strategy(strategy)
+        , m_section_strategy(section_strategy)
     {}
 
     template <typename Section>

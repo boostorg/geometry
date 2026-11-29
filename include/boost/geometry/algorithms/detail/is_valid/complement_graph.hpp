@@ -23,6 +23,7 @@
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/policies/compare.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
 
 
 namespace boost { namespace geometry
@@ -53,10 +54,10 @@ public:
     {
         if ( m_turn_point != NULL && other.m_turn_point != NULL )
         {
-            return geometry::less
-                <
-                    TurnPoint, -1, Strategy
-                >()(*m_turn_point, *other.m_turn_point);
+            if constexpr (Strategy::exact_predicates)
+                return geometry::less_exact<TurnPoint, -1, Strategy>{}(*m_turn_point, *other.m_turn_point);
+            else
+                return geometry::less<TurnPoint, -1, Strategy>{}(*m_turn_point, *other.m_turn_point);
         }
         if ( m_turn_point == NULL && other.m_turn_point == NULL )
         {

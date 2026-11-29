@@ -11,16 +11,22 @@
 
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segments.hpp>
+#include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/is_operation_included.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/get_tois.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/node_util.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/select_edge.hpp>
+#include <boost/geometry/algorithms/detail/boundary_cycles.hpp>
+#include <boost/geometry/algorithms/detail/turns/compare_turns.hpp>
 #include <boost/geometry/algorithms/num_points.hpp>
 #include <boost/geometry/core/closure.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
+#include <boost/geometry/util/constexpr.hpp>
 
 #include <boost/assert.hpp>
+#include <vector>
 
 #if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
 #include <boost/geometry/algorithms/detail/overlay/debug_turn_info.hpp>
@@ -50,11 +56,39 @@ struct traverse_graph
     static constexpr operation_type target_operation = operation_from_overlay<OverlayType>::value;
     static constexpr bool allow_closed = target_operation == operation_intersection;
     static constexpr bool is_buffer = OverlayType == overlay_buffer;
+    static constexpr bool simple_ring = Strategy::assumes_simplicity
+        && (OverlayType == overlay_union || OverlayType == overlay_intersection || OverlayType == overlay_difference);
 
     using turn_type = typename boost::range_value<Turns>::type;
     using is_included = is_operation_included<target_operation>;
     using point_type = typename turn_type::point_type;
     using toi_set = std::set<turn_operation_id>;
+
+    template <typename Ring>
+    void append_turn(Ring& ring, point_type const& point) const
+    {
+        if constexpr (simple_ring)
+        {
+            traits::push_back<Ring>::apply(ring, point);
+        }
+        else
+        {
+            detail::overlay::append_no_collinear(ring, point, m_strategy);
+        }
+    }
+
+    template <typename Operation>
+    bool precedes(turn_type const&, Operation const& next, turn_type const&, Operation const& current,
+                  std::true_type) const
+    { return next.fraction < current.fraction; }
+
+    template <typename Operation>
+    bool precedes(turn_type const& next_turn, Operation const&, turn_type const& current_turn,
+                  Operation const& current, std::false_type) const
+    {
+        return detail::turns::compare_on_segment<Reverse1, Reverse2, point_type>(
+            m_geometry1, m_geometry2, current.seg_id, next_turn.point, current_turn.point, m_strategy) < 0;
+    }
 
     inline traverse_graph(Geometry1 const& geometry1, Geometry2 const& geometry2,
             Turns& turns, Clusters const& clusters,
@@ -69,29 +103,11 @@ struct traverse_graph
     }
 
     template <typename Ring>
-    void copy_segments(Ring& ring, turn_operation_id const& toi) const
-    {
-        auto const& op = m_turns[toi.turn_index].operations[toi.operation_index];
-        auto const to_vertex_index = op.enriched.travels_to_vertex_index;
-        if (op.seg_id.source_index == 0)
-        {
-            geometry::copy_segments<Reverse1>(m_geometry1,
-                    op.seg_id, to_vertex_index,
-                    m_strategy, ring);
-        }
-        else
-        {
-            geometry::copy_segments<Reverse2>(m_geometry2,
-                    op.seg_id, to_vertex_index,
-                    m_strategy, ring);
-        }
-
-    }
-
-    template <typename Ring>
     void use_vertices(Ring& ring, turn_operation_id const& toi, bool is_round_trip = false) const
     {
         auto const& op = m_turns[toi.turn_index].operations[toi.operation_index];
+        m_strategy.template prepare_output_edge<Reverse1, Reverse2>(
+            ring, m_geometry1, m_geometry2, op.seg_id);
         auto const to_vertex_index = op.enriched.travels_to_vertex_index;
 
         if (to_vertex_index < 0)
@@ -116,7 +132,8 @@ struct traverse_graph
                 if (next_op.seg_id == op.seg_id)
                 {
                     // It is on the same segment. Determine if it is located before or after
-                    if (next_op.fraction < op.fraction)
+                    if (precedes(next_turn, next_op, m_turns[toi.turn_index], op,
+                        stores_fraction<typename turn_type::segment_ratio_type>()))
                     {
                         // It is before, so we can continue
                         allow = true;
@@ -130,7 +147,8 @@ struct traverse_graph
             }
         }
 
-        copy_segments(ring, toi);
+        geometry::detail::copy_segments::from_source<Reverse1, Reverse2>(
+            m_geometry1, m_geometry2, op.seg_id, to_vertex_index, m_strategy, ring);
     }
 
     // Set the turn operation as visited.
@@ -240,7 +258,7 @@ struct traverse_graph
                 return false;
             }
 
-            detail::overlay::append_no_collinear(ring, turn_point, m_strategy);
+            append_turn(ring, turn_point);
 
             set_visited(toi);
             use_vertices(ring, toi);
@@ -310,15 +328,8 @@ struct traverse_graph
 
 
         using ring_type = typename boost::range_value<Rings>::type;
-
-        constexpr std::size_t min_size
-                = core_detail::closure::minimum_ring_size
-                        <
-                            geometry::closure<ring_type>::value
-                        >::value;
-
         ring_type ring;
-        detail::overlay::append_no_collinear(ring, start_point, m_strategy);
+        append_turn(ring, start_point);
 
         m_visited_tois.clear();
         set_visited(toi);
@@ -337,9 +348,30 @@ struct traverse_graph
             return;
         }
 
-        detail::overlay::append_no_collinear(ring, start_point, m_strategy);
-        remove_spikes_at_closure(ring, m_strategy);
-        fix_closure(ring, m_strategy);
+        add_closed_ring(rings, ring, start_point);
+        m_finished_tois.insert(m_visited_tois.begin(), m_visited_tois.end());
+    }
+
+    template <typename Rings, typename Ring>
+    void add_closed_ring(Rings& rings, Ring& ring, point_type const& start_point) const
+    {
+        constexpr std::size_t min_size =
+            core_detail::closure::minimum_ring_size<geometry::closure<Ring>::value>::value;
+        if constexpr (simple_ring)
+        {
+            // A proper crossing is a corner. The graph has already closed
+            // the cycle; only a closed ring stores the start point again.
+            if constexpr (geometry::closure<Ring>::value == geometry::closed)
+            {
+                append_turn(ring, start_point);
+            }
+        }
+        else
+        {
+            append_turn(ring, start_point);
+            remove_spikes_at_closure(ring, m_strategy);
+            fix_closure(ring, m_strategy);
+        }
 
         if (geometry::num_points(ring) >= min_size)
         {
@@ -348,7 +380,57 @@ struct traverse_graph
         #endif
             rings.push_back(std::move(ring));
         }
-        m_finished_tois.insert(m_visited_tois.begin(), m_visited_tois.end());
+    }
+
+    template <typename Rings>
+    bool iterate_crossings(Rings& rings)
+    {
+        if (!m_clusters.empty()) return false;
+        if (m_turns.empty()) return true;
+        for (auto const& turn : m_turns)
+        {
+            if (turn.method != method_crosses || turn.discarded || turn.is_clustered()
+                || turn.operations[0].seg_id.source_index == turn.operations[1].seg_id.source_index
+                || !turn.combination(operation_intersection, operation_union))
+                return false;
+        }
+
+        // If each turn has exactly one predecessor, the selected arcs are a
+        // permutation. They can be traced without constructing a graph.
+        std::vector<unsigned char> incoming(m_turns.size(), 0);
+        auto const operation_index = [&](std::size_t index)
+        {
+            return m_turns[index].operations[0].operation == target_operation ? 0 : 1;
+        };
+        for (std::size_t i = 0; i < m_turns.size(); ++i)
+        {
+            auto const& op = m_turns[i].operations[operation_index(i)];
+            auto const next = static_cast<std::size_t>(op.enriched.travels_to_ip_index);
+            if (!op.enriched.startable || !is_included::apply(op)
+                || next >= m_turns.size() || next == i || incoming[next] != 0)
+                return false;
+            incoming[next] = 1;
+        }
+
+        for (std::size_t i = 0; i < m_turns.size(); ++i)
+        {
+            if (incoming[i] == 0) continue;
+            typename boost::range_value<Rings>::type ring;
+            auto follow = [&](std::size_t& current)
+            {
+                auto const j = operation_index(current);
+                append_turn(ring, m_turns[current].point);
+                use_vertices(ring, {current, j});
+                auto& op = m_turns[current].operations[j];
+                op.enriched.is_traversed = true;
+                incoming[current] = 0;
+                current = static_cast<std::size_t>(op.enriched.travels_to_ip_index);
+                return true; // The predecessor check certified a permutation.
+            };
+            detail::walk_boundary_cycle(i, follow, [](std::size_t x, std::size_t y) { return x == y; });
+            add_closed_ring(rings, ring, m_turns[i].point);
+        }
+        return true;
     }
 
     void update_administration()
