@@ -1023,7 +1023,7 @@ struct buffered_piece_collection
         {
             if (! ring.has_intersections()
                 && boost::size(ring) > 0u
-                && geometry::area(ring, m_strategy) < 0)
+                && m_strategy.ring_topology().area_sign(geometry::area(ring, m_strategy)) < 0)
             {
                 if (! point_coveredby_original(geometry::range::front(ring)))
                 {

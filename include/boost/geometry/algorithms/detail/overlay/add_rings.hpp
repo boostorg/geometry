@@ -135,12 +135,11 @@ inline OutputIterator add_rings(SelectionMap const& map,
             {
                 using area_type = typename geometry::area_result<GeometryOut, Strategy>::type;
                 area_type const area = geometry::area(result, strategy);
-                area_type const zero = 0;
-                // Ignore if area is 0
-                if (! math::equals(area, zero))
+                auto const topology = strategy.ring_topology();
+                if (! topology.is_degenerate(area))
                 {
                     if (error_handling == add_rings_add_unordered
-                        || area > zero)
+                        || topology.area_sign(area) > 0)
                     {
                         *out++ = result;
                     }
