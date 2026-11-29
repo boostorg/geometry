@@ -13,18 +13,13 @@
 #include <type_traits>
 #include <utility>
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
-#include <boost/geometry/strategies/detail/approximately_equals.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_ring.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/num_segments.hpp>
-#include <boost/geometry/core/access.hpp>
-#include <boost/geometry/core/coordinate_type.hpp>
 #include <boost/geometry/core/tag.hpp>
-#include <boost/geometry/util/select_most_precise.hpp>
 
 namespace boost { namespace geometry
 {
@@ -47,18 +42,14 @@ class clustered_difference_paths
     using turn_type = typename Turns::value_type;
     using point_type = typename turn_type::point_type;
     using side_strategy_type = decltype(std::declval<Strategy const&>().side());
-    using ct_type = typename geometry::select_most_precise
-        <
-            geometry::coordinate_type_t<point_type>,
-            double
-        >::type;
 
 public:
     clustered_difference_paths(Geometry1 const& geometry1, Geometry2 const& geometry2,
-                               Turns& turns)
+                               Turns& turns, Strategy const& strategy)
         : m_geometry1(geometry1)
         , m_geometry2(geometry2)
         , m_turns(turns)
+        , m_strategy(strategy)
     {}
 
     void clear()
@@ -75,10 +66,8 @@ public:
             return false;
         }
         auto const& target = m_turns[target_index];
-        static ct_type const tolerance
-            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
         if (target.cluster_id == turn.cluster_id
-            || strategies::detail::approximately_equals(turn.point, target.point, tolerance))
+            || m_strategy.segments().same_turn_point(turn.point, target.point))
         {
             // Shared-target round trips can enclose different areas.
             return false;
@@ -129,8 +118,7 @@ private:
         {
             return;
         }
-        static ct_type const tolerance
-            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
+        auto const segments = m_strategy.segments();
         auto const& cluster_point = m_turns[*cluster.turn_indices.begin()].point;
         point_type vertex;
         bool found = false;
@@ -155,12 +143,11 @@ private:
                 point_type candidate;
                 geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                     op.seg_id, at_start ? 0 : 1, candidate);
-                if (! strategies::detail::approximately_equals(cluster_point, candidate, tolerance))
+                if (! segments.same_turn_point(cluster_point, candidate))
                 {
                     continue;
                 }
-                if (found && (geometry::get<0>(candidate) != geometry::get<0>(vertex)
-                    || geometry::get<1>(candidate) != geometry::get<1>(vertex)))
+                if (found && ! segments.same_source_vertex(candidate, vertex))
                 {
                     // Distinct nearby source vertices do not define one anchor.
                     return;
@@ -190,9 +177,7 @@ private:
 
         auto const& target = m_turns[op.enriched.travels_to_ip_index];
         bool target_on_segment = false;
-        static ct_type const tolerance
-            = strategies::detail::common_approximately_equals_epsilon_multiplier<ct_type>::value();
-        using cs_tag = typename Strategy::cs_tag;
+        auto const segments = m_strategy.segments();
         for (auto const& target_op : target.operations)
         {
             using ratio_type = typename std::decay<decltype(target_op.fraction)>::type;
@@ -207,10 +192,10 @@ private:
             point_type start, end;
             geometry::copy_segment_points<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 target_op.seg_id, start, end);
-            target_on_segment = strategies::detail::approximately_equals(to, start, tolerance)
-                || strategies::detail::approximately_equals(to, end, tolerance)
-                || (detail::direction_code<cs_tag>(start, end, to) <= 0
-                    && detail::direction_code<cs_tag>(end, start, to) <= 0);
+            target_on_segment = segments.same_turn_point(to, start)
+                || segments.same_turn_point(to, end)
+                || (segments.direction(start, end, to) <= 0
+                    && segments.direction(end, start, to) <= 0);
             if (target_on_segment)
             {
                 break;
@@ -250,19 +235,19 @@ private:
             point_type point;
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, offset, point);
-            if (strategies::detail::approximately_equals(previous, point, tolerance))
+            if (segments.same_turn_point(previous, point))
             {
                 // A source vertex and its clustered turn can differ slightly.
                 continue;
             }
-            if (strategies::detail::approximately_equals(point, to, tolerance))
+            if (segments.same_turn_point(point, to))
             {
                 point = to;
             }
-            if (strategies::detail::approximately_equals(previous, to, tolerance)
+            if (segments.same_turn_point(previous, to)
                 || side_strategy.apply(from, to, point) != 0
-                || detail::direction_code<cs_tag>(to, previous, point) > 0
-                || detail::direction_code<cs_tag>(previous, to, point) > 0)
+                || segments.direction(to, previous, point) > 0
+                || segments.direction(previous, to, point) > 0)
             {
                 // The path must advance along the common segment, including
                 // collinear subdivisions, without detours or backtracking.
@@ -276,6 +261,7 @@ private:
     Geometry1 const& m_geometry1;
     Geometry2 const& m_geometry2;
     Turns& m_turns;
+    Strategy const& m_strategy;
     std::set<signed_size_type> m_compensated_clusters;
 };
 

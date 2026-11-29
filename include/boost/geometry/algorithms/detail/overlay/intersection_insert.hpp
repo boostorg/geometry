@@ -80,8 +80,10 @@ struct intersection_segment_segment_point
             OutputIterator out,
             Strategy const& strategy)
     {
-        using point_type = point_type_t<PointOut>;
-        using intersection_return_type = segment_intersection_points<point_type>;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <Strategy, point_type_t<PointOut>>::type;
+        using intersection_return_type = typename strategies::relate::services::intersection_result_type
+            <Strategy, point_type>::type;
         using policy_type = policies::relate::segments_intersection_points
             <
                 intersection_return_type

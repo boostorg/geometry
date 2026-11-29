@@ -18,7 +18,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_POINT_IS_EQUAL_OR_SPIKE_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_POINT_IS_EQUAL_OR_SPIKE_HPP
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
+#include <boost/geometry/strategies/detail/direction_code.hpp>
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/strategies/side.hpp>
 #include <boost/geometry/util/constexpr.hpp>
@@ -59,7 +59,7 @@ inline bool point_is_spike_or_equal(Point1 const& last_point, // prev | back
     if (side == 0)
     {
         // Last point is collinear w.r.t previous segment.
-        return direction_code<cs_tag>(segment_a, segment_b, last_point) < 1;
+        return strategies::detail::direction_code<cs_tag>(segment_a, segment_b, last_point) < 1;
     }
     return false;
 }

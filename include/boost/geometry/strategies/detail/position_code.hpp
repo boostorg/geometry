@@ -6,16 +6,16 @@
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_POSITION_CODE_HPP
-#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_POSITION_CODE_HPP
+#ifndef BOOST_GEOMETRY_STRATEGIES_DETAIL_POSITION_CODE_HPP
+#define BOOST_GEOMETRY_STRATEGIES_DETAIL_POSITION_CODE_HPP
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
+#include <boost/geometry/strategies/detail/direction_code.hpp>
 
 namespace boost { namespace geometry
 {
 
 #ifndef DOXYGEN_NO_DETAIL
-namespace detail
+namespace strategies { namespace detail
 {
 
 // Position coding of the point with respect to a segment.
@@ -63,9 +63,9 @@ int get_position_code(Point const& p1, Point const& p2, Point const& point, Side
     return 0;
 }
 
-} // namespace detail
+}} // namespace strategies::detail
 #endif //DOXYGEN_NO_DETAIL
 
 }} // namespace boost::geometry
 
-#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_POSITION_CODE_HPP
+#endif // BOOST_GEOMETRY_STRATEGIES_DETAIL_POSITION_CODE_HPP
