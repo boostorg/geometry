@@ -17,6 +17,7 @@
 #include <boost/geometry/algorithms/detail/overlay/get_distance_measure.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
+#include <boost/geometry/algorithms/detail/overlay/graph/clustered_difference_paths.hpp>
 
 #include <set>
 #include <map>
@@ -119,6 +120,7 @@ struct clustered_count_handler
         , m_clusters(clusters)
         , m_intersection_strategy(strategy)
         , m_side_strategy(m_intersection_strategy.side())
+        , m_difference_paths(m_geometry1, m_geometry2, m_turns)
     {}
 
     // Walks over a ring to get the point after the turn.
@@ -424,9 +426,8 @@ struct clustered_count_handler
         }
     }
 
-    // Currently necessary for some failing cases in buffer only, where due to floating point
-    // precision the i/u turns get unexpected counts for left/right.
-    // rt_w10, rt_w11, rt_w14, rt_w15
+    // Compensate nearly collinear intersection/difference paths and buffer precision cases
+    // (rt_w10, rt_w11, rt_w14, rt_w15), whose i/u turns have unexpected counts.
     // The original sides are measured over the two whole intersecting segments.
     // The sides in clusters are measured w.r.t. the turn point, which is the point of the first cluster.
     // This can differ.
@@ -469,11 +470,18 @@ struct clustered_count_handler
             auto& op1 = turn.operations[1];
 
             bool const is_same_target = op0.enriched.travels_to_ip_index == op1.enriched.travels_to_ip_index;
-            if (is_same_target && reversed_indices.find(index) != reversed_indices.end())
+            if (is_same_target && reversed_indices.find(index) != reversed_indices.end()
+                && (OverlayType != overlay_difference
+                    || m_difference_paths.has_same_straight_path(turn, m_side_strategy)))
             {
                 // Best choice: i/u are nearly collinear, so we can let them continue.
                 op0.operation = operation_continue;
                 op1.operation = operation_continue;
+
+                if (OverlayType == overlay_difference)
+                {
+                    m_difference_paths.use_direct_path(cluster_id, turn);
+                }
 
                 // Also adapt the left/right-counts, both should get the minimum of both.
                 op0.enriched.count_left = (std::min)(op0.enriched.count_left, op1.enriched.count_left);
@@ -541,7 +549,13 @@ struct clustered_count_handler
         }
 
         assign_turn_operations(cluster, connection_map);
-        change_reversed_operations(cluster_id, cluster, point_turn, point_origin);
+        // Preserve distinct areal paths. Difference only compensates paths that
+        // follow the same straight boundary all the way to their shared target.
+        if (OverlayType == overlay_buffer || OverlayType == overlay_intersection
+            || OverlayType == overlay_difference)
+        {
+            change_reversed_operations(cluster_id, cluster, point_turn, point_origin);
+        }
 
 #if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
         // List the connections
@@ -564,6 +578,7 @@ struct clustered_count_handler
     template <typename Visitor>
     void apply(Visitor& visitor)
     {
+        m_difference_paths.clear();
         for (auto& key_value : m_clusters)
         {
             auto& cluster = key_value.second;
@@ -574,6 +589,10 @@ struct clustered_count_handler
 
             apply(key_value.first, cluster, visitor);
         }
+        // Only accepted precision repairs need a source endpoint anchor. Apply
+        // them after ALL path decisions: a path may target another cluster,
+        // whose point must not depend on cluster iteration order during testing.
+        m_difference_paths.reanchor_clusters(m_clusters);
     }
 
 private:
@@ -583,6 +602,8 @@ private:
     Clusters& m_clusters;
     Strategy const& m_intersection_strategy;
     decltype(m_intersection_strategy.side()) m_side_strategy;
+    clustered_difference_paths<Reverse1, Reverse2, Geometry1, Geometry2, Turns, Strategy>
+        m_difference_paths;
 };
 
 }} // namespace detail::overlay
