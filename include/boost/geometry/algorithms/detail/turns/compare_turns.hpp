@@ -30,6 +30,7 @@ namespace detail { namespace turns
 // seg_id -> fraction -> other_id -> operation
 template
 <
+    typename SegmentTopology,
     typename IdLess = std::less<signed_size_type>,
     int N = 0, int U = 1, int I = 2, int B = 3, int C = 4, int O = 0,
     std::size_t OpId = 0
@@ -85,14 +86,9 @@ struct less_seg_fraction_other_op
     template <typename Turn>
     static inline bool use_fraction(Turn const& left, Turn const& right)
     {
-        return
-            geometry::math::equals(left.operations[OpId].fraction,
-                                   right.operations[OpId].fraction)
-            ?
-            use_other_id(left, right)
-            :
-            (left.operations[OpId].fraction < right.operations[OpId].fraction)
-            ;
+        int const order = SegmentTopology::compare_position(
+            left.operations[OpId].fraction, right.operations[OpId].fraction);
+        return order == 0 ? use_other_id(left, right) : order < 0;
     }
 
     template <typename Turn>

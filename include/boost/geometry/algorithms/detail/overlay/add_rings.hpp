@@ -40,13 +40,14 @@ template
     typename GeometryOut,
     typename Geometry1,
     typename Geometry2,
-    typename RingCollection
+    typename RingCollection,
+    typename Strategy
 >
 inline void convert_and_add(GeometryOut& result,
             Geometry1 const& geometry1, Geometry2 const& geometry2,
             RingCollection const& collection,
             ring_identifier id,
-            bool reversed, bool append)
+            bool reversed, bool append, Strategy const& strategy)
 {
     using tag1 = geometry::tag_t<Geometry1>;
     using tag2 = geometry::tag_t<Geometry2>;
@@ -56,19 +57,19 @@ inline void convert_and_add(GeometryOut& result,
     {
         convert_ring<tag_out>::apply(result,
                     get_ring<tag1>::apply(id, geometry1),
-                    append, reversed);
+                    append, reversed, strategy);
     }
     else if (id.source_index == 1)
     {
         convert_ring<tag_out>::apply(result,
                     get_ring<tag2>::apply(id, geometry2),
-                    append, reversed);
+                    append, reversed, strategy);
     }
     else if (id.source_index == 2)
     {
         convert_ring<tag_out>::apply(result,
                     get_ring<void>::apply(id, collection),
-                    append, reversed);
+                    append, reversed, strategy);
     }
 }
 
@@ -115,7 +116,7 @@ inline OutputIterator add_rings(SelectionMap const& map,
         {
             GeometryOut result;
             convert_and_add(result, geometry1, geometry2, collection,
-                    pair.first, pair.second.reversed, false);
+                    pair.first, pair.second.reversed, false, strategy);
 
             // Add children
             for (auto const& child : pair.second.children)
@@ -124,7 +125,7 @@ inline OutputIterator add_rings(SelectionMap const& map,
                 if (mit != map.end() && ! mit->second.discarded)
                 {
                     convert_and_add(result, geometry1, geometry2, collection,
-                            child, mit->second.reversed, true);
+                            child, mit->second.reversed, true, strategy);
                 }
             }
 
@@ -135,12 +136,11 @@ inline OutputIterator add_rings(SelectionMap const& map,
             {
                 using area_type = typename geometry::area_result<GeometryOut, Strategy>::type;
                 area_type const area = geometry::area(result, strategy);
-                area_type const zero = 0;
-                // Ignore if area is 0
-                if (! math::equals(area, zero))
+                auto const topology = strategy.ring_topology();
+                if (! topology.is_degenerate(area))
                 {
                     if (error_handling == add_rings_add_unordered
-                        || area > zero)
+                        || topology.area_sign(area) > 0)
                     {
                         *out++ = result;
                     }

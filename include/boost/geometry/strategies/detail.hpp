@@ -12,16 +12,30 @@
 
 
 #include <boost/geometry/core/cs.hpp>
+#include <boost/geometry/strategies/detail/box_intersection.hpp>
+#include <boost/geometry/strategies/detail/box_topology.hpp>
+#include <boost/geometry/strategies/detail/buffer_corner.hpp>
+#include <boost/geometry/strategies/detail/clustering.hpp>
+#include <boost/geometry/strategies/detail/ring_topology.hpp>
+#include <boost/geometry/strategies/detail/section.hpp>
 #include <boost/geometry/strategies/geographic/parameters.hpp>
 #include <boost/geometry/strategies/spherical/get_radius.hpp>
 #include <boost/geometry/srs/sphere.hpp>
 #include <boost/geometry/srs/spheroid.hpp>
 #include <boost/geometry/util/type_traits.hpp>
+#include <boost/geometry/util/expand_by_epsilon.hpp>
 
 
 namespace boost { namespace geometry
 {
 
+namespace strategy { namespace intersection
+{
+
+template <typename Box, typename Point>
+class liang_barsky;
+
+}} // namespace strategy::intersection
 
 namespace strategies
 {
@@ -32,7 +46,28 @@ namespace detail
 {
 
 
-struct umbrella_strategy {};
+struct umbrella_strategy
+{
+    template <typename Box, typename Point>
+    static strategy::intersection::liang_barsky<Box, Point> clip(Box const& box)
+    {
+        return strategy::intersection::liang_barsky<Box, Point>(box);
+    }
+
+    template <typename Input, typename Output>
+    static inline void convert_output(Input const& input, Output& output);
+
+    static coordinate_box_intersection box_intersection() { return {}; }
+    static coordinate_box_topology box_topology() { return {}; }
+    static sweep_clustering clustering() { return {}; }
+    static buffer_corner_intersection buffer_corner() { return {}; }
+    static area_ring_topology ring_topology() { return {}; }
+    static section_with_tolerance section() { return {}; }
+    static buffer_ring_section buffer_section() { return {}; }
+
+    template <typename Box>
+    static void expand_search_envelope(Box& box) { geometry::detail::expand_by_epsilon(box); }
+};
 
 
 struct not_implemented {};
@@ -61,6 +96,16 @@ protected:
 
 public:
     using cs_tag = spherical_tag;
+    using umbrella_strategy::box_intersection;
+    using umbrella_strategy::box_topology;
+    using umbrella_strategy::clustering;
+    using umbrella_strategy::buffer_corner;
+    using umbrella_strategy::buffer_section;
+    using umbrella_strategy::expand_search_envelope;
+    using umbrella_strategy::clip;
+    using umbrella_strategy::convert_output;
+    using umbrella_strategy::ring_topology;
+    using umbrella_strategy::section;
 
     spherical_base()
         : m_radius(1.0)
@@ -96,6 +141,16 @@ protected:
 
 public:
     using cs_tag = spherical_tag;
+    using umbrella_strategy::box_intersection;
+    using umbrella_strategy::box_topology;
+    using umbrella_strategy::clustering;
+    using umbrella_strategy::buffer_corner;
+    using umbrella_strategy::buffer_section;
+    using umbrella_strategy::expand_search_envelope;
+    using umbrella_strategy::clip;
+    using umbrella_strategy::convert_output;
+    using umbrella_strategy::ring_topology;
+    using umbrella_strategy::section;
 
     srs::sphere<radius_type> model() const
     {
@@ -114,6 +169,16 @@ class geographic_base : umbrella_strategy
 {
 public:
     using cs_tag = geographic_tag;
+    using umbrella_strategy::box_intersection;
+    using umbrella_strategy::box_topology;
+    using umbrella_strategy::clustering;
+    using umbrella_strategy::buffer_corner;
+    using umbrella_strategy::buffer_section;
+    using umbrella_strategy::expand_search_envelope;
+    using umbrella_strategy::clip;
+    using umbrella_strategy::convert_output;
+    using umbrella_strategy::ring_topology;
+    using umbrella_strategy::section;
 
     geographic_base()
         : m_spheroid()

@@ -19,6 +19,11 @@ The 5 strategies give the user control to the generated buffer
 * around points the shape can be circular or square
 * the sides can be controlled (currently there is only one option provided)
 
+An optional final umbrella strategy controls spatial operations on the
+generated pieces, including the union of partial results for a geometry
+collection. Without it, buffer selects the umbrella strategy for the input's
+coordinate system. The umbrella does not replace the five strategies above.
+
 By specifying a negative distance for the distance_strategy, for the (multi) polygon case, the polygon will be smaller (also known as deflate). The distance cannot be 0.
 
 The next figure shows where in the generated buffer the strategies have effect

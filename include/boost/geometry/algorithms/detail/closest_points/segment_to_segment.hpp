@@ -29,6 +29,7 @@
 #include <boost/geometry/strategies/tags.hpp>
 
 #include <boost/geometry/util/condition.hpp>
+#include <boost/geometry/views/detail/segment_as_subrange.hpp>
 
 
 namespace boost { namespace geometry
@@ -63,8 +64,10 @@ public:
 
         detail::segment_as_subrange<Segment1> sub_range1(segment1);
         detail::segment_as_subrange<Segment2> sub_range2(segment2);
-        auto is = strategies.relate().apply(sub_range1, sub_range2,
-                                            intersection_policy());
+        auto const is = strategies.segments().contacts(
+            detail::make_oriented_edge<false>(sub_range1, segment1, 0),
+            detail::make_oriented_edge<false>(sub_range2, segment2, 0),
+            intersection_policy());
         if (is.count > 0)
         {
             set_segment_from_points::apply(is.intersections[0],

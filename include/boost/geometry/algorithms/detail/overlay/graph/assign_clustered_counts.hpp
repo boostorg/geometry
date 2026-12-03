@@ -9,18 +9,16 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_ASSIGN_CLUSTERED_COUNTS_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_ASSIGN_CLUSTERED_COUNTS_HPP
 
-#include <boost/geometry/algorithms/detail/position_code.hpp>
-#include <boost/geometry/algorithms/detail/overlay/approximately_equals.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
-#include <boost/geometry/algorithms/detail/overlay/get_distance_measure.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/clustered_difference_paths.hpp>
 
 #include <set>
 #include <map>
+#include <vector>
 
 namespace boost { namespace geometry
 {
@@ -105,11 +103,6 @@ struct clustered_count_handler
 {
     using point_type = typename Turns::value_type::point_type;
     using connection_map_type = std::map<connection_key, connection_properties<point_type>>;
-    using ct_type = typename geometry::select_most_precise
-        <
-            geometry::coordinate_type_t<point_type>,
-            double
-        >::type;
 
     clustered_count_handler(Geometry1 const& m_geometry1, Geometry2 const& m_geometry2,
         Turns& m_turns, Clusters& clusters,
@@ -120,7 +113,7 @@ struct clustered_count_handler
         , m_clusters(clusters)
         , m_intersection_strategy(strategy)
         , m_side_strategy(m_intersection_strategy.side())
-        , m_difference_paths(m_geometry1, m_geometry2, m_turns)
+        , m_difference_paths(m_geometry1, m_geometry2, m_turns, strategy)
     {}
 
     // Walks over a ring to get the point after the turn.
@@ -130,9 +123,7 @@ struct clustered_count_handler
     bool get_segment_points(Operation const& op, point_type const& point_turn,
         point_type& point_from, point_type& point_to)
     {
-        // Use the coordinate type, but if it is too small (e.g. std::int16), use a double
-        static const ct_type tolerance
-            = common_approximately_equals_epsilon_multiplier<ct_type>::value();
+        auto const segments = m_intersection_strategy.segments();
 
         // For a defensive check.
         constexpr int max_iterations = 10;
@@ -142,14 +133,14 @@ struct clustered_count_handler
         {
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, from_offset--, point_from);
-        } while (approximately_equals(point_from, point_turn, tolerance) && from_offset > -max_iterations);
+        } while (segments.same_turn_point(point_from, point_turn) && from_offset > -max_iterations);
 
         int to_offset = 1;
         do
         {
             geometry::copy_segment_point<Reverse1, Reverse2>(m_geometry1, m_geometry2,
                 op.seg_id, to_offset++, point_to);
-        } while (approximately_equals(point_to, point_turn, tolerance) && to_offset < max_iterations);
+        } while (segments.same_turn_point(point_to, point_turn) && to_offset < max_iterations);
 
         return from_offset < -1 || to_offset > 2;
     }
@@ -159,7 +150,8 @@ struct clustered_count_handler
     {
         auto const get_position_code = [&](point_type const& point)
         {
-            return detail::get_position_code(point_origin, point_turn, point, m_side_strategy);
+            return m_intersection_strategy.segments()
+                .position(point_origin, point_turn, point, m_side_strategy);
         };
 
         auto insert = [&connection_map](auto const& op,  connection_type conn,
@@ -389,8 +381,8 @@ struct clustered_count_handler
 
             // Precise measurement, not from the turn, but over the whole intersecting segment.
             // If it is positive (on the left side), it is a spike.
-            auto const dm = get_distance_measure(current.opposite_point, current.point, next.point,
-                m_intersection_strategy);
+            auto const dm = m_intersection_strategy.segments()
+                .signed_distance(current.opposite_point, current.point, next.point);
             if (dm.measure <= 0)
             {
                 continue;

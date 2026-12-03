@@ -18,7 +18,7 @@
 #include <boost/container/static_vector.hpp>
 #include <boost/container/vector.hpp>
 
-#include <boost/geometry/algorithms/detail/expand_by_epsilon.hpp>
+#include <boost/geometry/util/expand_by_epsilon.hpp>
 #include <boost/geometry/index/detail/rtree/node/pairs.hpp>
 #include <boost/geometry/index/detail/translator.hpp>
 

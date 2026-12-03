@@ -223,11 +223,8 @@ struct buffered_piece_collection
         {
             geometry::envelope(m_ring, m_box, strategy);
 
-            // create monotonic sections in x-dimension
-            // The dimension is critical because the direction is later used
-            // in the optimization for within checks using winding strategy
-            // and this strategy is scanning in x direction.
-            using dimensions = std::integer_sequence<std::size_t, 0>;
+            using search = decltype(strategy.buffer_section());
+            using dimensions = std::integer_sequence<std::size_t, search::scan_axis>;
             geometry::sectionalize
                 <
                     false, dimensions
@@ -887,7 +884,7 @@ struct buffered_piece_collection
 
     inline void handle_colocations()
     {
-        detail::overlay::handle_colocations(m_turns, m_clusters);
+        detail::overlay::handle_colocations(m_turns, m_clusters, m_strategy);
     }
 
     template <typename Visitor>
@@ -1023,7 +1020,7 @@ struct buffered_piece_collection
         {
             if (! ring.has_intersections()
                 && boost::size(ring) > 0u
-                && geometry::area(ring, m_strategy) < 0)
+                && m_strategy.ring_topology().area_sign(geometry::area(ring, m_strategy)) < 0)
             {
                 if (! point_coveredby_original(geometry::range::front(ring)))
                 {

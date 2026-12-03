@@ -28,6 +28,7 @@
 #include <boost/geometry/algorithms/convert.hpp>
 #include <boost/geometry/algorithms/detail/point_on_border.hpp>
 #include <boost/geometry/algorithms/detail/overlay/clip_linestring.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 #include <boost/geometry/algorithms/detail/overlay/follow.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_intersection_points.hpp>
 #include <boost/geometry/algorithms/detail/overlay/isolated_point_output.hpp>
@@ -38,7 +39,7 @@
 #include <boost/geometry/algorithms/detail/overlay/pointlike_linear.hpp>
 #include <boost/geometry/algorithms/detail/overlay/pointlike_pointlike.hpp>
 #include <boost/geometry/algorithms/detail/overlay/range_in_geometry.hpp>
-#include <boost/geometry/algorithms/detail/overlay/segment_as_subrange.hpp>
+#include <boost/geometry/views/detail/segment_as_subrange.hpp>
 
 #include <boost/geometry/core/point_order.hpp>
 #include <boost/geometry/core/reverse_dispatch.hpp>
@@ -51,7 +52,6 @@
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
 
-#include <boost/geometry/views/segment_view.hpp>
 #include <boost/geometry/views/detail/boundary_view.hpp>
 
 #if defined(BOOST_GEOMETRY_DEBUG_FOLLOW)
@@ -80,8 +80,10 @@ struct intersection_segment_segment_point
             OutputIterator out,
             Strategy const& strategy)
     {
-        using point_type = point_type_t<PointOut>;
-        using intersection_return_type = segment_intersection_points<point_type>;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <Strategy, point_type_t<PointOut>>::type;
+        using intersection_return_type = typename strategies::relate::services::intersection_result_type
+            <Strategy, point_type>::type;
         using policy_type = policies::relate::segments_intersection_points
             <
                 intersection_return_type
@@ -91,13 +93,15 @@ struct intersection_segment_segment_point
         detail::segment_as_subrange<Segment1> sub_range1(segment1);
         detail::segment_as_subrange<Segment2> sub_range2(segment2);
 
-        intersection_return_type
-            is = strategy.relate().apply(sub_range1, sub_range2, policy_type());
+        auto const is = strategy.segments().contacts(
+            detail::make_oriented_edge<false>(sub_range1, segment1, 0),
+            detail::make_oriented_edge<false>(sub_range2, segment2, 0),
+            policy_type());
 
         for (std::size_t i = 0; i < is.count; i++)
         {
             PointOut p;
-            geometry::convert(is.intersections[i], p);
+            strategy.convert_output(is.intersections[i], p);
             *out++ = p;
         }
         return out;
@@ -646,11 +650,11 @@ struct intersection_insert
     template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(Linestring const& linestring,
             Box const& box,
-            OutputIterator out, Strategy const& )
+            OutputIterator out, Strategy const& strategy)
     {
-        strategy::intersection::liang_barsky<Box, point_type_t<GeometryOut>> lb_strategy;
+        auto const clipping = strategy.template clip<Box, point_type_t<GeometryOut>>(box);
         return detail::intersection::clip_range_with_box
-            <GeometryOut>(box, linestring, out, lb_strategy);
+            <GeometryOut>(linestring, out, clipping);
     }
 };
 
@@ -724,13 +728,11 @@ struct intersection_insert
     template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(Segment const& segment,
             Box const& box,
-            OutputIterator out, Strategy const& )
+            OutputIterator out, Strategy const& strategy)
     {
-        geometry::segment_view<Segment> range(segment);
-
-        strategy::intersection::liang_barsky<Box, point_type_t<GeometryOut>> lb_strategy;
+        auto const clipping = strategy.template clip<Box, point_type_t<GeometryOut>>(box);
         return detail::intersection::clip_range_with_box
-            <GeometryOut>(box, range, out, lb_strategy);
+            <GeometryOut>(segment, out, clipping);
     }
 };
 

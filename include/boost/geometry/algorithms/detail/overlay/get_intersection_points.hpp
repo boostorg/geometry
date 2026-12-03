@@ -63,7 +63,7 @@ struct get_turn_without_info
             >;
 
         typename policy_type::return_type const result
-            = strategy.relate().apply(range_p, range_q, policy_type());
+            = strategy.segments().contacts(range_p, range_q, policy_type());
 
         for (std::size_t i = 0; i < result.count; i++)
         {

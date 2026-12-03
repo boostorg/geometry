@@ -30,30 +30,30 @@ namespace policies { namespace relate
 
 
 template <typename IntersectionPointsReturnType>
-struct segments_intersection_policy
+struct segments_intersection_result
+{
+    using intersection_points_type = IntersectionPointsReturnType;
+    using direction_type = policies::relate::segments_direction::return_type;
+
+    segments_intersection_result(intersection_points_type const& pts_result,
+                                 direction_type const& dir_result)
+        : intersection_points(pts_result)
+        , direction(dir_result)
+    {}
+
+    intersection_points_type intersection_points;
+    direction_type direction;
+};
+
+template <typename PointsPolicy>
+struct segments_points_and_direction
 {
 private:
-    typedef policies::relate::segments_intersection_points
-        <
-            IntersectionPointsReturnType
-        > pts_policy;
-    typedef policies::relate::segments_direction dir_policy;
+    using pts_policy = PointsPolicy;
+    using dir_policy = policies::relate::segments_direction;
 
 public:
-    struct return_type
-    {
-        typedef typename pts_policy::return_type intersection_points_type;
-        typedef typename dir_policy::return_type direction_type;
-
-        return_type(intersection_points_type const& pts_result,
-                    direction_type const& dir_result)
-            : intersection_points(pts_result)
-            , direction(dir_result)
-        {}
-
-        intersection_points_type intersection_points;
-        direction_type direction;
-    };
+    using return_type = segments_intersection_result<typename pts_policy::return_type>;
 
     template <typename Segment1, typename Segment2, typename SegmentIntersectionInfo>
     static inline return_type segments_crosses(side_info const& sides,
@@ -143,6 +143,11 @@ public:
             );
     }
 };
+
+template <typename IntersectionPointsReturnType>
+struct segments_intersection_policy
+    : segments_points_and_direction<segments_intersection_points<IntersectionPointsReturnType>>
+{};
 
 
 }} // namespace policies::relate

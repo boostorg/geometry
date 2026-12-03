@@ -16,7 +16,7 @@
 
 #include <boost/geometry/algorithms/detail/relate/result.hpp>
 #include <boost/geometry/algorithms/detail/relate/topology_check.hpp>
-#include <boost/geometry/algorithms/detail/within/point_in_geometry.hpp>
+#include <boost/geometry/strategies/detail/point_location.hpp>
 
 #include <boost/geometry/util/condition.hpp>
 
@@ -37,17 +37,18 @@ struct point_geometry
     template <typename Result, typename Strategy>
     static inline void apply(Point const& point, Geometry const& geometry, Result & result, Strategy const& strategy)
     {
-        int pig = detail::within::point_in_geometry(point, geometry, strategy);
+        using strategies::detail::location;
+        auto const where = strategies::detail::point_location<Strategy>(strategy).locate(point, geometry);
 
-        if ( pig > 0 ) // within
+        if (where == location::interior)
         {
             update<interior, interior, '0', Transpose>(result);
         }
-        else if ( pig == 0 )
+        else if (where == location::boundary)
         {
             update<interior, boundary, '0', Transpose>(result);
         }
-        else // pig < 0 - not within
+        else
         {
             update<interior, exterior, '0', Transpose>(result);
         }
@@ -63,7 +64,7 @@ struct point_geometry
           || relate::may_update<exterior, boundary, tc_t::boundary, Transpose>(result) )
         {
             // the point is on the boundary
-            if ( pig == 0 )
+            if (where == location::boundary)
             {
                 // NOTE: even for MLs, if there is at least one boundary point,
                 // somewhere there must be another one

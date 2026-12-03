@@ -28,7 +28,7 @@
 
 #include <boost/geometry/views/detail/indexed_point_view.hpp>
 
-#include <boost/geometry/algorithms/detail/convert_point_to_point.hpp>
+#include <boost/geometry/util/convert_point_to_point.hpp>
 #include <boost/geometry/algorithms/detail/normalize.hpp>
 
 #include <boost/geometry/algorithms/detail/envelope/transform_units.hpp>
