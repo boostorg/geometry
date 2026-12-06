@@ -74,6 +74,27 @@ void crossing()
 }
 
 
+void crossing_and_shared_edge()
+{
+    using polygon = bg::model::polygon<bg::model::d2::point_xy<double>>;
+    polygon a, b;
+    bg::read_wkt("POLYGON((0 0,0 6,6 6,6 0,0 0))", a);
+    bg::read_wkt("POLYGON((-2 -2,-2 0,2 0,2 3,8 3,8 -2,-2 -2))", b);
+    bg::strategies::relate::cartesian_exact<double> const exact;
+    BOOST_TEST_EQ(bg::relation(a, b).str(), "212111212");
+
+    // Exercise both discovery orders: the crossing alone cannot set B/B to 0.
+    for (std::size_t i = 0; i + 1 < a.outer().size(); ++i)
+    {
+        BOOST_TEST_EQ(bg::relation(a, b, exact).str(), "212111212");
+        BOOST_TEST_EQ(bg::relation(b, a, exact).str(), "212111212");
+        BOOST_TEST(bg::relate(a, b, bg::de9im::mask("****1****"), exact));
+        BOOST_TEST(!bg::relate(a, b, bg::de9im::mask("****0****"), exact));
+        std::rotate(a.outer().begin(), a.outer().begin() + 1, a.outer().end() - 1);
+        a.outer().back() = a.outer().front();
+    }
+}
+
 void shared_edge()
 {
     using point = bg::model::d2::point_xy<double>;
@@ -345,6 +366,7 @@ void wide_integer_input()
 int main()
 {
     crossing();
+    crossing_and_shared_edge();
     shared_edge();
     two_turns_one_rounded_point();
     tangent_component_on_shared_edge();

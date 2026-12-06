@@ -84,6 +84,22 @@ namespace boost { namespace geometry
 namespace detail { namespace get_turns
 {
 
+enum class pair_action { ordinary, skip, stop };
+
+template <typename Policy, typename Strategy, typename P, typename Q>
+auto before_segment_pair(Policy& policy, Strategy const& strategy,
+                         P const& a, P const& b, Q const& c, Q const& d, int)
+    -> decltype(policy.before_segment_pair(strategy, a, b, c, d))
+{
+    return policy.before_segment_pair(strategy, a, b, c, d);
+}
+
+template <typename Policy, typename Strategy, typename P, typename Q>
+pair_action before_segment_pair(Policy&, Strategy const&, P const&, P const&, Q const&, Q const&, long)
+{
+    return pair_action::ordinary;
+}
+
 struct no_interrupt_policy
 {
     static bool const enabled = false;
@@ -364,6 +380,14 @@ public :
 
                 if (! skip)
                 {
+                    if (sections.template segments_disjoint<1>(*prev1, *it1, *prev2, *it2))
+                        continue;
+
+                    auto const action = before_segment_pair(interrupt_policy,
+                        strategy, *prev1, *it1, *prev2, *it2, 0);
+                    if (action == pair_action::stop) return false;
+                    if (action == pair_action::skip) continue;
+
                     unique_sub_range_from_section
                         <
                             areal2, Section2, point2_type, circular2_iterator,

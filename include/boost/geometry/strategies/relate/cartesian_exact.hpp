@@ -98,6 +98,17 @@ public:
 
     static auto side() { return exact::side<CoordinateType>{}; }
 
+    template <typename P, typename Q>
+    static std::enable_if_t<exact::native_double_pair<P, Q>::value, bool>
+    segment_overlap_has_length(P const& a, P const& b, Q const& c, Q const& d)
+    {
+        auto const x = exact::segment_extent_overlap<0>(a, b, c, d);
+        auto const y = exact::segment_extent_overlap<1>(a, b, c, d);
+        // Positive projected overlap also rules out a zero-length segment.
+        return x >= 0 && y >= 0 && (x > 0 || y > 0)
+            && side().apply(a, b, c) == 0 && side().apply(a, b, d) == 0;
+    }
+
     static auto clustering() { return points(); }
 
     template <typename Compare, typename Equal>
@@ -132,6 +143,7 @@ public:
     explicit bound_strategy(context_type& context) : m_context(&context) {}
 
     using colocate_turns = std::false_type;
+    using supports_direct_crossings = std::true_type;
     using segment_position_type = ratio_free_segment_order;
     template <typename P> using intersection_point_type = point;
     template <typename P> using intersection_result_type = segment_intersection_result<Types>;

@@ -148,6 +148,9 @@ struct preceding_check<0, Geometry, spherical_tag>
 
 struct section_with_tolerance
 {
+    template <std::size_t Dimension, typename P, typename Q>
+    static bool segments_disjoint(P const&, P const&, Q const&, Q const&) { return false; }
+
     template <typename Strategy, typename Iterator, typename Point>
     static void assign_point(Strategy const&, Iterator iterator, Point& point)
     {

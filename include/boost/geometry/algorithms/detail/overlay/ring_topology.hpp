@@ -7,12 +7,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 #include <boost/range/begin.hpp>
 #include <boost/range/end.hpp>
+#include <boost/range/size.hpp>
 #include <boost/variant2/variant.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_ring.hpp>
 #include <boost/geometry/core/closure.hpp>
@@ -40,17 +42,12 @@ struct edge
     std::ptrdiff_t flow;
 };
 
-enum class cycle_certificate : unsigned char { none, check, certified };
-
 template <typename Point>
 struct boundary
 {
-    using point_type = Point;
-    std::vector<point_type> points;
+    std::vector<Point> points;
     std::vector<edge> edges;
     bool closed = true;
-    // Cache the candidate's result lazily: most pairs never touch.
-    mutable cycle_certificate cycle = cycle_certificate::none;
     int order = 1;
     std::size_t min_x = 0, max_x = 0, min_y = 0, max_y = 0;
 };
@@ -118,9 +115,6 @@ bool try_calculate_point_order_at_minimum(Iterator first, Iterator end, Iterator
 template <typename Point, typename Predicates>
 inline bool certify_simple_cycle(boundary<Point> const& input, Predicates const& predicates)
 {
-    if (input.cycle != cycle_certificate::check)
-        return input.cycle == cycle_certificate::certified;
-    input.cycle = cycle_certificate::none;
     auto const n = input.points.size();
     if (!input.closed || n < 3 || input.edges.size() != n) return false;
 
@@ -129,10 +123,7 @@ inline bool certify_simple_cycle(boundary<Point> const& input, Predicates const&
         // append(ring) supplies one cyclic edge per vertex. Three
         // noncollinear points give three distinct, nonoverlapping segments
         // and no vertex in an edge interior, regardless of winding.
-        if (predicates.side(input.points[0], input.points[1], input.points[2]) == 0)
-            return false;
-        input.cycle = cycle_certificate::certified;
-        return true;
+        return predicates.side(input.points[0], input.points[1], input.points[2]) != 0;
     }
 
     auto const extrema = std::minmax_element(input.points.begin(), input.points.end(),
@@ -164,7 +155,6 @@ inline bool certify_simple_cycle(boundary<Point> const& input, Predicates const&
     // endpoint chord (one may be the chord), so meet only at the endpoints.
     // Both point location and residual ordering retain the input edge flow:
     // the no-cancellation certificate is independent of winding.
-    input.cycle = cycle_certificate::certified;
     return true;
 }
 
@@ -228,13 +218,6 @@ inline boundary<Point> residual_impl(boundary<Point> const& input, Predicates co
 }
 
 template <typename Point, typename Predicates>
-inline boundary<Point> residual(boundary<Point> const& input, Predicates const& predicates)
-{
-    return certify_simple_cycle(input, predicates)
-        ? residual_impl<true>(input, predicates) : residual_impl<false>(input, predicates);
-}
-
-template <typename Point, typename Predicates>
 inline analysis_result calculate_point_order(boundary<Point> const& input,
     Point& representative, Predicates const& predicates)
 {
@@ -272,7 +255,7 @@ inline analysis_result calculate_point_order(boundary<Point> const& input,
     }
     // The extreme may belong solely to a canceled excursion. Splitting at
     // every existing vertex handles reverse edges with unequal subdivisions.
-    auto const reduced = residual(input, predicates);
+    auto const reduced = residual_impl<false>(input, predicates);
     if (reduced.edges.empty()) return {};
     auto const minimum_vertex = reduced.edges.front().first;
     auto chosen = reduced.edges.front();
@@ -287,72 +270,79 @@ inline analysis_result calculate_point_order(boundary<Point> const& input,
     return result_type{true, clockwise, (clockwise ? 1 : -1) * input.order};
 }
 
-struct scan_all_edges
+template <typename Query, typename Predicates, typename Scan>
+inline int winding_location(Query const& point, Predicates const& predicates, Scan const& scan)
 {
-    template <typename Query, typename Point, typename Visit, typename Predicates>
-    bool operator()(Query const&, boundary<Point> const& ring, Visit const& visit,
-                    Predicates const&) const
+    std::ptrdiff_t winding = 0;
+    auto const visit = [&](auto const& a, auto const& b, std::ptrdiff_t flow)
     {
-        return std::any_of(ring.edges.begin(), ring.edges.end(), visit);
-    }
-};
+        int const ay = predicates.template compare<1>(a, point);
+        int const by = predicates.template compare<1>(b, point);
+        if (ay * by > 0) return false;
+        int const side = predicates.side(a, b, point);
+        if (side == 0 && predicates.template compare<0>(a, point)
+            * predicates.template compare<0>(b, point) <= 0) return true;
+        if (ay <= 0 && by > 0 && side > 0) winding += flow;
+        else if (ay > 0 && by <= 0 && side < 0) winding -= flow;
+        return false;
+    };
+    return scan(visit) ? 0 : winding == 0 ? -1 : 1;
+}
 
-template <typename Point, typename Query, typename Predicates, typename EdgeScan = scan_all_edges>
-inline int locate_raw(Query const& point, boundary<Point> const& ring,
-                      Predicates const& predicates, EdgeScan const& scan = {})
+template <typename Point, typename Query, typename Predicates>
+inline int locate_residual(Query const& point, boundary<Point> const& ring, Predicates const& predicates)
 {
     if (ring.points.empty() || predicates.template compare<0>(point, ring.points[ring.min_x]) < 0
         || predicates.template compare<0>(point, ring.points[ring.max_x]) > 0
         || predicates.template compare<1>(point, ring.points[ring.min_y]) < 0
         || predicates.template compare<1>(point, ring.points[ring.max_y]) > 0) return -1;
-    std::ptrdiff_t winding = 0;
-    auto const visit = [&](edge const& edge)
+    return winding_location(point, predicates, [&](auto const& visit)
     {
-        auto const& a = ring.points[edge.first];
-        auto const& b = ring.points[edge.second];
-        int const ay = predicates.template compare<1>(a, point);
-        int const by = predicates.template compare<1>(b, point);
-        if (ay * by > 0) return false;
-        int const side = predicates.side(a, b, point);
-        if (side == 0 && on_segment(a, b, point, predicates)) return true;
-        if (ay <= 0 && by > 0 && side > 0) winding += edge.flow;
-        else if (ay > 0 && by <= 0 && side < 0) winding -= edge.flow;
-        return false;
-    };
-    return scan(point, ring, visit, predicates) ? 0 : winding == 0 ? -1 : 1;
-}
-
-template <typename Point, typename Query, typename Predicates, typename EdgeScan = scan_all_edges>
-inline int locate(Query const& point, boundary<Point> const& ring,
-                  Predicates const& predicates, EdgeScan const& scan = {})
-{
-    int const result = locate_raw(point, ring, predicates, scan);
-    if (result != 0 || certify_simple_cycle(ring, predicates)) return result;
-    // A point on a canceled excursion is not on the surviving boundary.
-    return locate_raw(point, residual_impl<false>(ring, predicates), predicates);
-}
-
-template <typename InnerPoint, typename OuterPoint, typename Query, typename Predicates,
-          typename EdgeScan = scan_all_edges>
-inline int classify(boundary<InnerPoint> const& inner, boundary<OuterPoint> const& outer,
-                    Query const& representative, Predicates const& predicates, EdgeScan const& scan = {})
-{
-    int const first = locate(representative, outer, predicates, scan);
-    if (first != 0) return first;
-    auto const reduced = residual(inner, predicates);
-    for (auto const& edge : reduced.edges)
-    {
-        auto const& a = reduced.points[edge.first];
-        auto const& b = reduced.points[edge.second];
-        int const vertex = locate(a, outer, predicates, scan);
-        if (vertex != 0) return vertex;
-        int const middle = predicates.with_midpoint(a, b, [&](auto const& midpoint)
+        return std::any_of(ring.edges.begin(), ring.edges.end(), [&](edge const& e)
         {
-            return locate(midpoint, outer, predicates, scan);
+            return visit(ring.points[e.first], ring.points[e.second], e.flow);
         });
-        if (middle != 0) return middle;
+    });
+}
+
+template <typename Iterator, typename Point, typename Predicates, typename Visit>
+bool visit_ring_edges(Iterator it, Iterator end, Point& previous,
+                      Predicates const& predicates, Visit const& visit)
+{
+    for (; it != end; ++it)
+    {
+        auto next = predicates.template vertex<Point>(it);
+        if (visit(previous, next, 1)) return true;
+        previous = std::move(next);
     }
-    return 0;
+    return false;
+}
+
+template <typename Ring, typename Predicates, typename Visit>
+bool visit_source_edges(Ring const& ring, Predicates const& predicates, Visit const& visit, ring_tag)
+{
+    auto it = boost::begin(ring);
+    auto const end = boost::end(ring);
+    if (it == end) return false;
+    using Point = typename Predicates::template point_type<Ring>;
+    auto const first = predicates.template vertex<Point>(it);
+    auto previous = first;
+    return visit_ring_edges(++it, end, previous, predicates, visit)
+        || (geometry::closure<Ring>::value == geometry::open && visit(previous, first, 1));
+}
+
+template <typename Box, typename Predicates, typename Visit>
+bool visit_source_edges(Box const& box, Predicates const& predicates, Visit const& visit, box_tag)
+{
+    auto const first = predicates.corner(box, 0);
+    auto previous = first;
+    for (std::size_t i = 1; i < 4; ++i)
+    {
+        auto next = predicates.corner(box, i);
+        if (visit(previous, next, 1)) return true;
+        previous = std::move(next);
+    }
+    return visit(previous, first, 1);
 }
 
 template <typename Predicates, typename Point, typename Ring>
@@ -400,7 +390,6 @@ inline void append(boundary<Point>& result, Box const& box, Predicates const& pr
     for (std::size_t i = 0; i != 4; ++i) result.points.push_back(predicates.corner(box, i));
     for (std::size_t i = 0; i != 4; ++i)
         result.edges.push_back({offset + i, offset + (i + 1) % 4, 1});
-    result.cycle = cycle_certificate::certified;
 }
 
 template <typename Predicates, typename Geometry>
@@ -409,7 +398,6 @@ inline auto make_boundary(Geometry const& geometry, Predicates const& predicates
     boundary<typename Predicates::template point_type<Geometry>> result;
     result.order = geometry::point_order<Geometry>::value == geometry::clockwise ? 1 : -1;
     append(result, geometry, predicates, geometry::tag_t<Geometry>());
-    find_extrema(result, predicates);
     return result;
 }
 
@@ -449,107 +437,208 @@ inline bool try_calculate_point_order(Box const& box, Point& representative,
     return true;
 }
 
-template <typename Predicates, typename Point>
-class winding_edge_scan
+template <typename Source, typename Predicates, typename Tag = geometry::tag_t<Source>>
+struct winding_edge_scan
 {
-    using interval = decltype(std::declval<Predicates const&>().winding_bounds(
+    template <typename Query, typename Visit>
+    bool operator()(Query const&, Source const& source, Predicates const& predicates, Visit const& visit) const
+    {
+        return visit_source_edges(source, predicates, visit, Tag{});
+    }
+};
+
+template <typename Ring, typename Predicates>
+class winding_edge_scan<Ring, Predicates, ring_tag>
+{
+    using Point = typename Predicates::template point_type<Ring>;
+    using iterator = typename boost::range_iterator<Ring const>::type;
+    using interval = decltype(std::declval<Predicates const&>().template winding_bounds<1>(
         std::declval<Point const&>()));
     static constexpr std::size_t block_size = 8;
-    mutable std::vector<interval> m_blocks;
 
-    void prepare(boundary<Point> const& ring, Predicates const& predicates) const
+    struct block
     {
-        std::vector<interval> ordinates;
-        ordinates.reserve(ring.points.size());
-        for (auto const& point : ring.points)
-            ordinates.push_back(predicates.winding_bounds(point));
+        iterator first, beyond;
+        interval y;
+    };
+    mutable bool m_initialized = false;
+    mutable interval m_x{}, m_y{};
+    mutable iterator m_last{};
+    mutable std::vector<block> m_blocks;
 
-        for (std::size_t i = 0; i < ring.edges.size(); i += block_size)
+    static void expand(interval& bounds, interval const& next)
+    {
+        bounds.first = (std::min)(bounds.first, next.first);
+        bounds.second = (std::max)(bounds.second, next.second);
+    }
+
+    static bool disjoint(interval const& a, interval const& b)
+    {
+        return a.second < b.first || b.second < a.first;
+    }
+
+    void prepare(Ring const& ring, Predicates const& predicates) const
+    {
+        m_initialized = true;
+        auto const size = boost::size(ring);
+        if (size == 0) return;
+        bool const use_blocks = size > 4 * block_size;
+        auto const block_limit = use_blocks ? block_size : size;
+        auto it = boost::begin(ring);
+        auto const end = boost::end(ring);
+        auto const first = predicates.template vertex<Point>(it);
+        m_x = predicates.template winding_bounds<0>(first);
+        m_y = predicates.template winding_bounds<1>(first);
+        auto y = m_y;
+        for (m_last = it++; it != end;)
         {
-            auto bounds = ordinates[ring.edges[i].first];
-            for (std::size_t j = i; j < (std::min)(ring.edges.size(), i + block_size); ++j)
+            auto const start = m_last;
+            auto bounds = y;
+            for (std::size_t i = 0; i < block_limit && it != end; ++i)
             {
-                auto const& edge = ring.edges[j];
-                bounds.first = (std::min)({bounds.first, ordinates[edge.first].first,
-                                          ordinates[edge.second].first});
-                bounds.second = (std::max)({bounds.second, ordinates[edge.first].second,
-                                           ordinates[edge.second].second});
+                auto const next = predicates.template vertex<Point>(it);
+                expand(m_x, predicates.template winding_bounds<0>(next));
+                y = predicates.template winding_bounds<1>(next);
+                expand(bounds, y);
+                m_last = it++;
             }
-            m_blocks.push_back(bounds);
+            expand(m_y, bounds);
+            if (use_blocks) m_blocks.push_back({start, it, bounds});
         }
     }
 
 public:
     template <typename Query, typename Visit>
-    bool operator()(Query const& point, boundary<Point> const& ring, Visit const& visit,
-                    Predicates const& predicates) const
+    bool operator()(Query const& point, Ring const& ring, Predicates const& predicates, Visit const& visit) const
     {
-        if (ring.edges.size() < 4 * block_size)
-            return scan_all_edges{}(point, ring, visit, predicates);
-        if (m_blocks.empty()) prepare(ring, predicates);
-
-        // Closed bounds: touching the scan line can still be a boundary hit.
-        auto const query = predicates.winding_bounds(point);
-        for (std::size_t i = 0; i < m_blocks.size(); ++i)
+        if (!m_initialized) prepare(ring, predicates);
+        // The scan line may hit an endpoint, so the bounds must be closed.
+        auto const y = predicates.template winding_bounds<1>(point);
+        if (disjoint(y, m_y) || disjoint(predicates.template winding_bounds<0>(point), m_x))
+            return false;
+        if (m_blocks.empty()) return visit_source_edges(ring, predicates, visit, ring_tag{});
+        for (auto const& entry : m_blocks)
         {
-            auto const& bounds = m_blocks[i];
-            if (bounds.second < query.first || bounds.first > query.second) continue;
-            auto const begin = ring.edges.begin() + i * block_size;
-            auto const end = ring.edges.begin() + (std::min)(ring.edges.size(), (i + 1) * block_size);
-            if (std::any_of(begin, end, visit)) return true;
+            if (disjoint(y, entry.y)) continue;
+            auto previous = predicates.template vertex<Point>(entry.first);
+            auto it = entry.first;
+            if (visit_ring_edges(++it, entry.beyond, previous, predicates, visit)) return true;
         }
-        return false;
+        return geometry::closure<Ring>::value == geometry::open
+            && visit(predicates.template vertex<Point>(m_last),
+                     predicates.template vertex<Point>(boost::begin(ring)), 1);
     }
 };
 
-template <typename Predicates, typename Boundary>
-struct prepared_boundary
+template <typename Source, typename Predicates>
+class prepared_boundary
 {
-    Boundary ring;
-    winding_edge_scan<Predicates, typename Boundary::point_type> scan;
+    using tag = geometry::tag_t<Source>;
+    using boundary_type = boundary<typename Predicates::template point_type<Source>>;
+    Source const* m_source = nullptr;
+    bool m_allow_certificate = false;
+    mutable bool m_certified = std::is_same<tag, box_tag>::value;
+    mutable std::unique_ptr<boundary_type> m_residual;
+    winding_edge_scan<Source, Predicates> m_scan;
+
+    void prepare_residual(Predicates const& predicates, bool for_probes) const
+    {
+        if (m_residual || (m_certified && !for_probes)) return;
+        auto input = make_boundary(*m_source, predicates);
+        if (!m_certified && m_allow_certificate
+            && (input.points.size() == 3 || Predicates::template prefer_cycle_certificate<Source>::value))
+            m_certified = certify_simple_cycle(input, predicates);
+        if (for_probes || !m_certified)
+            m_residual = std::make_unique<boundary_type>(m_certified
+                ? residual_impl<true>(input, predicates) : residual_impl<false>(input, predicates));
+    }
+
+public:
+    prepared_boundary() = default;
+
+    prepared_boundary(Source const& source, bool allow_certificate)
+        : m_source(&source), m_allow_certificate(allow_certificate)
+    {}
+
+    template <typename Query>
+    int locate(Query const& point, Predicates const& predicates) const
+    {
+        int const location = winding_location(point, predicates, [&](auto const& visit)
+        {
+            return m_scan(point, *m_source, predicates, visit);
+        });
+        if (location != 0 || m_certified) return location;
+        // A point on a canceled excursion need not be on the surviving ring.
+        prepare_residual(predicates, false);
+        return m_residual ? locate_residual(point, *m_residual, predicates) : 0;
+    }
+
+    boundary_type const& probe_edges(Predicates const& predicates) const
+    {
+        // Keep a subdivision-independent probe order when the first sample touches.
+        prepare_residual(predicates, true);
+        return *m_residual;
+    }
 };
 
+template <typename Inner, typename Outer, typename Query, typename Predicates>
+inline int classify(Inner const& inner, Outer const& outer, Query const& representative,
+                    Predicates const& predicates)
+{
+    int const first = outer.locate(representative, predicates);
+    if (first != 0) return first;
+    auto const& reduced = inner.probe_edges(predicates);
+    for (auto const& edge : reduced.edges)
+    {
+        auto const& a = reduced.points[edge.first];
+        auto const& b = reduced.points[edge.second];
+        int const vertex = outer.locate(a, predicates);
+        if (vertex != 0) return vertex;
+        int const middle = predicates.with_midpoint(a, b, [&](auto const& midpoint)
+        {
+            return outer.locate(midpoint, predicates);
+        });
+        if (middle != 0) return middle;
+    }
+    return 0;
+}
+
 template <typename Tag, typename Predicates, typename Geometry>
-inline auto selected_source(ring_identifier const& id, Geometry const& geometry,
-                            bool allow_certificate, Predicates const& predicates)
+inline auto selected_source(ring_identifier const& id, Geometry const& geometry, bool allow_certificate)
 {
     decltype(auto) ring = geometry::detail::overlay::get_ring<Tag>::apply(id, geometry);
     static_assert(std::is_lvalue_reference<decltype(ring)>::value,
-                  "Retained boundary iterators must refer to a stable ring");
+                  "Selected boundary must refer to a stable ring");
     using ring_type = std::remove_reference_t<decltype(ring)>;
-    auto boundary = make_boundary(ring, predicates);
-    if (allow_certificate && std::is_same<geometry::tag_t<ring_type>, ring_tag>::value
-        && (boundary.points.size() == 3 || Predicates::template prefer_cycle_certificate<ring_type>::value))
-        boundary.cycle = cycle_certificate::check;
-    return prepared_boundary<Predicates, decltype(boundary)>{std::move(boundary), {}};
+    return prepared_boundary<ring_type, Predicates>(ring, allow_certificate);
 }
 
 template <typename Predicates, typename Geometry1, typename Geometry2, typename Collection>
 using selected_boundary = boost::variant2::variant<
-    decltype(selected_source<geometry::tag_t<Geometry1>>(
+    decltype(selected_source<geometry::tag_t<Geometry1>, Predicates>(
         std::declval<ring_identifier const&>(), std::declval<Geometry1 const&>(),
-        false, std::declval<Predicates const&>())),
-    decltype(selected_source<geometry::tag_t<Geometry2>>(
+        false)),
+    decltype(selected_source<geometry::tag_t<Geometry2>, Predicates>(
         std::declval<ring_identifier const&>(), std::declval<Geometry2 const&>(),
-        false, std::declval<Predicates const&>())),
-    decltype(selected_source<void>(
+        false)),
+    decltype(selected_source<void, Predicates>(
         std::declval<ring_identifier const&>(), std::declval<Collection const&>(),
-        false, std::declval<Predicates const&>()))>;
+        false))>;
 
 template <typename Predicates, typename Geometry1, typename Geometry2, typename Collection>
 inline auto make_selected_boundary(ring_identifier const& id, Geometry1 const& a,
                                    Geometry2 const& b, Collection const& collection,
-                                   bool allow_certificate, Predicates const& predicates)
+                                   bool allow_certificate, Predicates const&)
 {
     using result = selected_boundary<Predicates, Geometry1, Geometry2, Collection>;
     switch (id.source_index)
     {
     case 0: return result(boost::variant2::in_place_index_t<0>{},
-        selected_source<geometry::tag_t<Geometry1>>(id, a, allow_certificate, predicates));
+        selected_source<geometry::tag_t<Geometry1>, Predicates>(id, a, allow_certificate));
     case 1: return result(boost::variant2::in_place_index_t<1>{},
-        selected_source<geometry::tag_t<Geometry2>>(id, b, allow_certificate, predicates));
+        selected_source<geometry::tag_t<Geometry2>, Predicates>(id, b, allow_certificate));
     case 2: return result(boost::variant2::in_place_index_t<2>{},
-        selected_source<void>(id, collection, allow_certificate, predicates));
+        selected_source<void, Predicates>(id, collection, allow_certificate));
     }
     return result{};
 }
@@ -599,7 +688,7 @@ inline int classify_selected(Inner const& inner, Outer const& outer, Point const
 {
     return boost::variant2::visit([&](auto const& a, auto const& b)
     {
-        return classify(a.ring, b.ring, sample, predicates, b.scan);
+        return classify(a, b, sample, predicates);
     }, inner, outer);
 }
 

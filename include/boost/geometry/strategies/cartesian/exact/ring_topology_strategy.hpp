@@ -136,10 +136,10 @@ struct ring_topology
         return midpoint_query<OperationTypes>::apply(a, b, use);
     }
 
-    template <typename Point>
+    template <std::size_t Axis, typename Point>
     static std::pair<double, double> winding_bounds(Point const& point)
     {
-        auto const estimate = operation_predicate_detail::coordinate_approximation<1>(point);
+        auto const estimate = operation_predicate_detail::coordinate_approximation<Axis>(point);
         return {estimate.lower_bound(), estimate.upper_bound()};
     }
 };

@@ -356,6 +356,57 @@ struct traverse_graph
         m_finished_tois.insert(m_visited_tois.begin(), m_visited_tois.end());
     }
 
+    template <typename Rings>
+    bool iterate_crossings(Rings& rings)
+    {
+        if (!m_clusters.empty()) return false;
+        for (auto const& turn : m_turns)
+        {
+            if (turn.method != method_crosses || turn.discarded || turn.is_clustered()
+                || turn.operations[0].seg_id.source_index == turn.operations[1].seg_id.source_index
+                || !turn.combination(operation_intersection, operation_union))
+                return false;
+        }
+
+        // If every turn has one predecessor, the selected arcs form cycles.
+        // Verify that before writing rings or marking any turn as traversed.
+        std::vector<unsigned char> incoming(m_turns.size(), 0);
+        auto const operation_index = [&](std::size_t i)
+        {
+            return m_turns[i].operations[0].operation == target_operation ? 0 : 1;
+        };
+        for (std::size_t i = 0; i < m_turns.size(); ++i)
+        {
+            auto const& op = m_turns[i].operations[operation_index(i)];
+            auto const next = static_cast<std::size_t>(op.enriched.travels_to_ip_index);
+            if (!op.enriched.startable || !is_included::apply(op)
+                || next >= m_turns.size() || next == i || incoming[next] != 0)
+                return false;
+            incoming[next] = 1;
+        }
+
+        for (std::size_t i = 0; i < m_turns.size(); ++i)
+        {
+            if (incoming[i] == 0) continue;
+            typename boost::range_value<Rings>::type ring;
+            auto current = i;
+            do
+            {
+                auto const j = operation_index(current);
+                auto& turn = m_turns[current];
+                detail::overlay::append_no_collinear(ring, turn.point, m_strategy);
+                use_vertices(ring, {current, j});
+                auto& op = turn.operations[j];
+                op.enriched.is_traversed = true;
+                incoming[current] = 0;
+                current = static_cast<std::size_t>(op.enriched.travels_to_ip_index);
+            }
+            while (current != i);
+            add_closed_ring(rings, ring, m_turns[i].point);
+        }
+        return true;
+    }
+
     void update_administration()
     {
         for (auto const& toi : m_finished_tois)

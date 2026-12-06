@@ -55,6 +55,7 @@ namespace detail
 struct umbrella_strategy
 {
     using colocate_turns = std::true_type;
+    using supports_direct_crossings = std::false_type;
 
     template <typename Iterator, typename Box>
     using section_point_type = geometry::point_type_t<Box>;
@@ -134,6 +135,7 @@ public:
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
     using umbrella_strategy::colocate_turns;
+    using umbrella_strategy::supports_direct_crossings;
     using umbrella_strategy::set_output_edge;
     using umbrella_strategy::reverse_output_range;
     using umbrella_strategy::section_point_type;
@@ -184,6 +186,7 @@ public:
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
     using umbrella_strategy::colocate_turns;
+    using umbrella_strategy::supports_direct_crossings;
     using umbrella_strategy::set_output_edge;
     using umbrella_strategy::reverse_output_range;
     using umbrella_strategy::section_point_type;
@@ -217,6 +220,7 @@ public:
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
     using umbrella_strategy::colocate_turns;
+    using umbrella_strategy::supports_direct_crossings;
     using umbrella_strategy::set_output_edge;
     using umbrella_strategy::reverse_output_range;
     using umbrella_strategy::section_point_type;
