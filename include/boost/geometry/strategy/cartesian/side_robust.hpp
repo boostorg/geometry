@@ -21,11 +21,11 @@
 #include <boost/geometry/core/config.hpp>
 #include <boost/geometry/strategy/cartesian/side_non_robust.hpp>
 
+#include <boost/geometry/strategies/cartesian/detail/robust_predicates.hpp>
 #include <boost/geometry/strategies/side.hpp>
 
 #include <boost/geometry/util/select_most_precise.hpp>
 #include <boost/geometry/util/select_calculation_type.hpp>
-#include <boost/geometry/util/precise_math.hpp>
 #include <boost/geometry/util/math.hpp>
 
 namespace boost { namespace geometry

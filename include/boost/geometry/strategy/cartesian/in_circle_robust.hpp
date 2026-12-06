@@ -12,7 +12,11 @@
 #ifndef BOOST_GEOMETRY_STRATEGY_CARTESIAN_IN_CIRCLE_ROBUST_HPP
 #define BOOST_GEOMETRY_STRATEGY_CARTESIAN_IN_CIRCLE_ROBUST_HPP
 
-#include<boost/geometry/util/precise_math.hpp>
+#include <array>
+#include <cstddef>
+
+#include <boost/geometry/core/access.hpp>
+#include <boost/geometry/strategies/cartesian/detail/robust_predicates.hpp>
 
 namespace boost { namespace geometry
 {

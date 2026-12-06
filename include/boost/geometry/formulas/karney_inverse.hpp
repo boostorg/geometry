@@ -38,7 +38,7 @@
 
 #include <boost/geometry/util/constexpr.hpp>
 #include <boost/geometry/util/math.hpp>
-#include <boost/geometry/util/precise_math.hpp>
+#include <boost/geometry/util/detail/expansion.hpp>
 #include <boost/geometry/util/series_expansion.hpp>
 #include <boost/geometry/util/normalize_spheroidal_coordinates.hpp>
 
