@@ -124,12 +124,19 @@ class turn_in_piece_visitor
     }
 
     template <typename Point>
-    inline bool has_zero_distance_at(Point const& point) const
+    inline bool has_zero_distance_at(Point const& point, std::false_type) const
     {
         return is_one_sided(m_distance_strategy.apply(point, point,
                 strategy::buffer::buffer_side_left),
             m_distance_strategy.apply(point, point,
                 strategy::buffer::buffer_side_right));
+    }
+
+    template <typename Point>
+    inline bool has_zero_distance_at(Point const&, std::true_type) const
+    {
+        return m_distance_strategy.empty(strategy::buffer::buffer_side_left)
+            || m_distance_strategy.empty(strategy::buffer::buffer_side_right);
     }
 
 public:
@@ -173,7 +180,7 @@ public:
     template <typename Turn, typename Piece, typename Border>
     inline bool apply(Turn const& turn, Piece const& piece, Border const& border)
     {
-        if (! geometry::covered_by(turn.point, border.m_envelope, m_umbrella_strategy))
+        if (!turn.covered_by(turn.point, border.m_envelope, m_umbrella_strategy))
         {
             // Easy check: if turn is not in the (expanded) envelope
             return true;
@@ -189,9 +196,11 @@ public:
             return true;
         }
 
+        using implicit = std::integral_constant<bool, !std::is_same<typename Turn::point_type,
+            typename geometry::point_type<std::decay_t<decltype(border.m_envelope)>>::type>::value>;
         // Check if buffer is one-sided (at this point), because then a point
         // on the original border is not considered as within.
-        bool const one_sided = has_zero_distance_at(turn.point);
+        bool const one_sided = has_zero_distance_at(turn.point, implicit{});
         // Internal spikes also create flat caps, without setting the flags
         // used for the first and last pieces of a linestring.
         bool const is_flat_start = piece.is_flat_start
@@ -211,10 +220,11 @@ public:
         bool const is_exposed_end = is_flat_end
             || m_pieces[piece.right_index].type == strategy::buffer::buffered_concave;
 
-        typename Border::state_type state;
+        auto const winding = m_umbrella_strategy.template buffer_winding<typename Turn::point_type>();
+        typename decltype(winding)::state_type state;
         if (! border.point_on_piece(turn.point, one_sided,
                                     is_linear_end_point, state,
-                                    is_exposed_start, is_exposed_end))
+                                    is_exposed_start, is_exposed_end, winding))
         {
             return true;
         }

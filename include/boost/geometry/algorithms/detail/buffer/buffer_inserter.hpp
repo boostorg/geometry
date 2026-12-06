@@ -34,6 +34,7 @@
 
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/core/closure.hpp>
+#include <boost/geometry/core/coordinate_dimension.hpp>
 #include <boost/geometry/core/exterior_ring.hpp>
 #include <boost/geometry/core/interior_rings.hpp>
 #include <boost/geometry/core/tag_cast.hpp>
@@ -42,6 +43,7 @@
 #include <boost/geometry/geometries/ring.hpp>
 
 #include <boost/geometry/strategies/buffer.hpp>
+#include <boost/geometry/strategies/buffer/services.hpp>
 #include <boost/geometry/strategies/side.hpp>
 
 #include <boost/geometry/util/constexpr.hpp>
@@ -57,6 +59,15 @@ namespace boost { namespace geometry
 #ifndef DOXYGEN_NO_DETAIL
 namespace detail { namespace buffer
 {
+
+// The piece generator always writes a closing vertex, even for an open output.
+template <typename Output>
+using closed_piece_ring = std::conditional_t
+    <
+        geometry::closure<Output>::value == closed,
+        geometry::ring_type_t<Output>,
+        model::ring<geometry::point_type_t<Output>, geometry::point_order<Output>::value == clockwise>
+    >;
 
 template <typename RangeIn, typename DistanceStrategy, typename RangeOut, typename Strategies>
 inline void simplify_input(RangeIn const& range,
@@ -912,15 +923,17 @@ template
     typename EndStrategy,
     typename PointStrategy,
     typename Strategies,
+    typename GenerationStrategy,
     typename VisitPiecesPolicy
 >
-inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator out,
+inline void buffer_inserter_with_strategy(GeometryInput const& geometry_input, OutputIterator out,
         DistanceStrategy const& distance_strategy,
         SegmentStrategy const& segment_strategy,
         JoinStrategy const& join_strategy,
         EndStrategy const& end_strategy,
         PointStrategy const& point_strategy,
         Strategies const& strategies,
+        GenerationStrategy const& generation_strategy,
         VisitPiecesPolicy& visit_pieces_policy
     )
 {
@@ -928,11 +941,20 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
 
     using collection_type = detail::buffer::buffered_piece_collection
         <
-            geometry::ring_type_t<GeometryOutput>,
+            std::conditional_t<std::is_same<Strategies, GenerationStrategy>::value,
+                geometry::ring_type_t<GeometryOutput>, closed_piece_ring<GeometryOutput>>,
             Strategies,
-            DistanceStrategy
+            DistanceStrategy,
+            GenerationStrategy
         >;
-    collection_type collection(strategies, distance_strategy);
+    static_assert(!collection_type::implicit_turns::value
+               || strategies::buffer::services::is_constant_distance<DistanceStrategy>::value,
+                  "Exact buffer topology requires a constant distance for each side");
+    static_assert(!collection_type::implicit_turns::value
+               || (std::is_same<geometry::cs_tag_t<GeometryInput>, cartesian_tag>::value
+                   && geometry::dimension<GeometryInput>::value == 2),
+                  "Exact Cartesian buffer requires planar Cartesian input");
+    collection_type collection(strategies, distance_strategy, generation_strategy);
     collection_type const& const_collection = collection;
 
     static constexpr bool areal = util::is_areal<GeometryInput>::value;
@@ -945,7 +967,7 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
         >::apply(geometry_input, collection,
                  distance_strategy, segment_strategy, join_strategy,
                  end_strategy, point_strategy,
-                 strategies);
+                 generation_strategy);
 
     collection.get_turns();
     if BOOST_GEOMETRY_CONSTEXPR (areal)
@@ -986,7 +1008,8 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
     {
         reverse = ! reverse;
     }
-    if (reverse)
+    bool const reverse_on_output = reverse && collection_type::implicit_turns::value;
+    if (reverse && !reverse_on_output)
     {
         collection.reverse();
     }
@@ -995,15 +1018,33 @@ inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator 
     {
         if (distance_strategy.negative())
         {
-            collection.discard_nonintersecting_deflated_rings();
+            collection.discard_nonintersecting_deflated_rings(reverse_on_output);
         }
     }
 
-    collection.template assign<GeometryOutput>(out);
+    collection.template assign<GeometryOutput>(out, reverse_on_output);
 
     // Visit collection again
     // phase 2: rings (after traversing)
     visit_pieces_policy.apply(const_collection, 2);
+}
+
+template <typename GeometryOutput, typename GeometryInput, typename OutputIterator,
+          typename DistanceStrategy, typename SegmentStrategy, typename JoinStrategy,
+          typename EndStrategy, typename PointStrategy, typename Strategies, typename VisitPiecesPolicy>
+inline void buffer_inserter(GeometryInput const& geometry_input, OutputIterator out,
+        DistanceStrategy const& distance_strategy, SegmentStrategy const& segment_strategy,
+        JoinStrategy const& join_strategy, EndStrategy const& end_strategy,
+        PointStrategy const& point_strategy, Strategies const& strategies, VisitPiecesPolicy& visitor)
+{
+    using rings = buffered_ring_collection<buffered_ring<closed_piece_ring<GeometryOutput>>>;
+    strategies::buffer::detail::with_piece_strategy<rings>(strategies,
+        [&](auto const& piece_strategy, auto const& generation_strategy)
+    {
+        buffer_inserter_with_strategy<GeometryOutput>(geometry_input, out,
+            distance_strategy, segment_strategy, join_strategy, end_strategy,
+            point_strategy, piece_strategy, generation_strategy, visitor);
+    }, 0);
 }
 
 template

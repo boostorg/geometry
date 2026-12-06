@@ -43,6 +43,12 @@ class liang_barsky;
 
 }} // namespace strategy::intersection
 
+namespace strategy { namespace buffer
+{
+template <typename CalculationType> struct buffer_winding_predicates;
+template <typename CalculationType, typename Predicates> class turn_in_ring_winding;
+}}
+
 namespace strategies
 {
 
@@ -95,6 +101,12 @@ struct umbrella_strategy
     template <typename Box>
     static void expand_search_envelope(Box& box) { geometry::detail::expand_by_epsilon(box); }
 
+    template <typename Point>
+    static auto buffer_winding()
+    {
+        using c = coordinate_type_t<Point>;
+        return strategy::buffer::turn_in_ring_winding<c, strategy::buffer::buffer_winding_predicates<c>>{};
+    }
 };
 
 
@@ -130,6 +142,7 @@ public:
     using umbrella_strategy::buffer_corner;
     using umbrella_strategy::buffer_section;
     using umbrella_strategy::expand_search_envelope;
+    using umbrella_strategy::buffer_winding;
     using umbrella_strategy::clip;
     using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
@@ -181,6 +194,7 @@ public:
     using umbrella_strategy::buffer_corner;
     using umbrella_strategy::buffer_section;
     using umbrella_strategy::expand_search_envelope;
+    using umbrella_strategy::buffer_winding;
     using umbrella_strategy::clip;
     using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
@@ -215,6 +229,7 @@ public:
     using umbrella_strategy::buffer_corner;
     using umbrella_strategy::buffer_section;
     using umbrella_strategy::expand_search_envelope;
+    using umbrella_strategy::buffer_winding;
     using umbrella_strategy::clip;
     using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;

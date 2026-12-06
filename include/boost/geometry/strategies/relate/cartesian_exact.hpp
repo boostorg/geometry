@@ -12,6 +12,7 @@
 
 #include <boost/range/counting_range.hpp>
 #include <boost/geometry/core/static_assert.hpp>
+#include <boost/geometry/strategies/buffer/cartesian.hpp>
 #include <boost/geometry/strategies/cartesian/exact/arithmetic.hpp>
 #include <boost/geometry/strategies/cartesian/exact/box_primitives.hpp>
 #include <boost/geometry/strategies/cartesian/exact/geometry_conversion.hpp>
@@ -83,6 +84,9 @@ class cartesian_exact : public cartesian<CoordinateType>
     static_assert(exact::binary64_supported<CoordinateType>, "Exact Cartesian strategies require IEEE binary64 double");
 
 public:
+    template <typename Rings, typename Apply>
+    void with_buffer_piece_strategy(Apply const& apply) const;
+
     template <typename Strategy, typename A, typename B, typename Apply>
     static decltype(auto) with_operands(Strategy const&, A const& a, B const& b, Apply&& run)
     {
@@ -130,6 +134,24 @@ public:
 namespace detail { namespace exact_cartesian
 {
 
+template <typename CoordinateType>
+struct buffer_winding_predicates
+{
+    template <std::size_t D, typename A, typename B>
+    static int compare(A const& a, B const& b)
+    { return static_compare_coordinate<D, CoordinateType>(a, b); }
+
+    template <typename P, typename S>
+    static int side(P const& p, S const& a, S const& b)
+    { return static_orientation<CoordinateType>(a, b, p); }
+
+    template <typename P, typename S>
+    static bool near_tip(P const& p, S const& a, S const& b, bool at_second)
+    {
+        return static_equal_points<CoordinateType>(p, at_second ? b : a);
+    }
+};
+
 template <typename Types>
 class bound_strategy : public relate::cartesian_exact<typename Types::coordinate_type>
 {
@@ -159,6 +181,35 @@ public:
     static auto segment_position() { return exact_cartesian::segment_position<coordinate>{}; }
     static auto ring_topology() { return exact_cartesian::ring_topology<Types>{}; }
     static auto section() { return section_search<coordinate>{}; }
+
+    template <typename Point>
+    static auto buffer_winding()
+    {
+        return strategy::buffer::turn_in_ring_winding<coordinate, buffer_winding_predicates<coordinate>>{};
+    }
+
+    static auto buffer_original_winding() { return exact_cartesian::winding<coordinate, 1>{}; }
+
+    static auto buffer_section()
+    {
+        return exact_cartesian::enclosed_ring_section<decltype(buffer_original_winding())::scan_axis>{};
+    }
+
+    template <typename Point, typename Box>
+    static bool buffer_turn_covered_by(Point const& point, search_box const& enclosure, Box const& box)
+    {
+        auto const& a = enclosure.min_corner();
+        auto const& b = enclosure.max_corner();
+        if (geometry::get<0>(b) < geometry::get<min_corner, 0>(box)
+            || geometry::get<1>(b) < geometry::get<min_corner, 1>(box)
+            || geometry::get<0>(a) > geometry::get<max_corner, 0>(box)
+            || geometry::get<1>(a) > geometry::get<max_corner, 1>(box)) return false;
+        if (geometry::get<0>(a) >= geometry::get<min_corner, 0>(box)
+            && geometry::get<1>(a) >= geometry::get<min_corner, 1>(box)
+            && geometry::get<0>(b) <= geometry::get<max_corner, 0>(box)
+            && geometry::get<1>(b) <= geometry::get<max_corner, 1>(box)) return true;
+        return point_in_box<false>::apply(point, box);
+    }
 
     template <typename Box>
     static void expand_search_envelope(Box&) {}
@@ -287,6 +338,17 @@ struct box_type<exact::bound_strategy<Types>, Point>
 };
 
 } // namespace services
+
+template <typename CoordinateType>
+template <typename Rings, typename Apply>
+void cartesian_exact<CoordinateType>::with_buffer_piece_strategy(Apply const& apply) const
+{
+    using C = geometry::coordinate_type_t<Rings>;
+    static_assert(std::is_floating_point<C>::value,
+                  "Exact Cartesian buffer requires floating-point offset vertices");
+    exact::bind_operation<CoordinateType, Rings, Rings>::apply(
+        [&](auto const& bound) { apply(bound, strategies::buffer::cartesian<>{}); });
+}
 
 } // namespace relate
 

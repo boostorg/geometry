@@ -34,7 +34,6 @@ namespace boost { namespace geometry
 namespace detail { namespace buffer
 {
 
-
 template <typename Strategy>
 struct original_get_box
 {
@@ -45,7 +44,6 @@ struct original_get_box
     template <typename Box, typename Original>
     inline void apply(Box& total, Original const& original) const
     {
-        assert_coordinate_type_equal(total, original.m_box);
         geometry::expand(total, original.m_box, m_strategy);
     }
 
@@ -62,7 +60,6 @@ struct original_overlaps_box
     template <typename Box, typename Original>
     inline bool apply(Box const& box, Original const& original) const
     {
-        assert_coordinate_type_equal(box, original.m_box);
         return ! detail::disjoint::disjoint_box_box(box, original.m_box,
                                                     m_strategy);
     }
@@ -95,8 +92,7 @@ struct turn_in_original_overlaps_box
             return false;
         }
 
-        return ! geometry::detail::disjoint::disjoint_point_box(
-                    turn.point, box, m_strategy);
+        return turn.covered_by(turn.point, box, m_strategy);
     }
 
     Strategy const& m_strategy;
@@ -229,15 +225,13 @@ public:
             return true;
         }
 
-        if (geometry::disjoint(turn.point, original.m_box, m_strategy))
+        if (!turn.covered_by(turn.point, original.m_box, m_strategy))
         {
             // Skip all disjoint
             return true;
         }
 
-        int const code = point_in_original(turn.point, original,
-            m_strategy.relate(turn.point, original.m_ring),
-            m_strategy.buffer_section(), turn.point);
+        int const code = locate(turn, original, typename Turn::has_enclosure{});
 
         if (code == -1)
         {
@@ -273,6 +267,20 @@ public:
     }
 
 private :
+    template <typename Turn, typename Original>
+    int locate(Turn const& turn, Original const& original, std::true_type) const
+    {
+        return point_in_original(turn.point, original, m_strategy.buffer_original_winding(),
+            m_strategy.buffer_section(), turn.enclosure);
+    }
+
+    template <typename Turn, typename Original>
+    int locate(Turn const& turn, Original const& original, std::false_type) const
+    {
+        return point_in_original(turn.point, original, m_strategy.relate(turn.point, original.m_ring),
+            m_strategy.buffer_section(), turn.point);
+    }
+
     Turns& m_mutable_turns;
     Strategy const& m_strategy;
 };
