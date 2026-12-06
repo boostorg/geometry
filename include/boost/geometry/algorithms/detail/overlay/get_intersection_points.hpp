@@ -20,7 +20,7 @@
 
 #include <boost/range/value_type.hpp>
 
-#include <boost/geometry/algorithms/convert.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turns.hpp>
 
 #include <boost/geometry/geometries/segment.hpp>
@@ -51,24 +51,23 @@ struct get_turn_without_info
     >
     static inline OutputIterator apply(UniqueSubRange1 const& range_p,
                 UniqueSubRange2 const& range_q,
-                TurnInfo const& ,
+                TurnInfo const& model,
                 Strategy const& strategy,
                 OutputIterator out)
     {
         using turn_point_type = typename TurnInfo::point_type;
 
-        using policy_type = policies::relate::segments_intersection_points
-            <
-                segment_intersection_points<turn_point_type>
-            >;
+        using intersection_type = typename strategies::relate::services::intersection_result_type
+            <Strategy, turn_point_type>::type;
+        using policy_type = policies::relate::segments_intersection_points<intersection_type>;
 
         typename policy_type::return_type const result
             = strategy.segments().contacts(range_p, range_q, policy_type());
 
         for (std::size_t i = 0; i < result.count; i++)
         {
-            TurnInfo tp;
-            geometry::convert(result.intersections[i], tp.point);
+            TurnInfo tp = model;
+            geometry::detail::conversion::convert_output(result.intersections[i], tp.point, strategy);
             *out++ = tp;
         }
 

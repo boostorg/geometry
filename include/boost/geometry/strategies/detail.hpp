@@ -10,8 +10,13 @@
 #ifndef BOOST_GEOMETRY_STRATEGIES_DETAIL_HPP
 #define BOOST_GEOMETRY_STRATEGIES_DETAIL_HPP
 
+#include <cstddef>
+#include <utility>
+#include <boost/range/algorithm/reverse.hpp>
+
 
 #include <boost/geometry/core/cs.hpp>
+#include <boost/geometry/core/point_type.hpp>
 #include <boost/geometry/strategies/detail/box_intersection.hpp>
 #include <boost/geometry/strategies/detail/box_topology.hpp>
 #include <boost/geometry/strategies/detail/buffer_corner.hpp>
@@ -48,6 +53,23 @@ namespace detail
 
 struct umbrella_strategy
 {
+    using colocate_turns = std::true_type;
+
+    template <typename Iterator, typename Box>
+    using section_point_type = geometry::point_type_t<Box>;
+
+    template <typename Range>
+    static void reverse_output_range(Range& range) { boost::reverse(range); }
+
+    template <bool Reverse, typename Output, typename Source>
+    static void set_output_edge(Output&, Source const&, std::ptrdiff_t) {}
+
+    template <typename Strategy, typename A, typename B, typename Apply>
+    static decltype(auto) with_operands(Strategy const& strategy, A const& a, B const& b, Apply&& run)
+    {
+        return std::forward<Apply>(run)(a, b, strategy);
+    }
+
     template <typename Box, typename Point>
     static strategy::intersection::liang_barsky<Box, Point> clip(Box const& box)
     {
@@ -67,6 +89,7 @@ struct umbrella_strategy
 
     template <typename Box>
     static void expand_search_envelope(Box& box) { geometry::detail::expand_by_epsilon(box); }
+
 };
 
 
@@ -106,6 +129,11 @@ public:
     using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
+    using umbrella_strategy::colocate_turns;
+    using umbrella_strategy::set_output_edge;
+    using umbrella_strategy::reverse_output_range;
+    using umbrella_strategy::section_point_type;
+    using umbrella_strategy::with_operands;
 
     spherical_base()
         : m_radius(1.0)
@@ -151,6 +179,11 @@ public:
     using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
+    using umbrella_strategy::colocate_turns;
+    using umbrella_strategy::set_output_edge;
+    using umbrella_strategy::reverse_output_range;
+    using umbrella_strategy::section_point_type;
+    using umbrella_strategy::with_operands;
 
     srs::sphere<radius_type> model() const
     {
@@ -179,6 +212,11 @@ public:
     using umbrella_strategy::convert_output;
     using umbrella_strategy::ring_topology;
     using umbrella_strategy::section;
+    using umbrella_strategy::colocate_turns;
+    using umbrella_strategy::set_output_edge;
+    using umbrella_strategy::reverse_output_range;
+    using umbrella_strategy::section_point_type;
+    using umbrella_strategy::with_operands;
 
     geographic_base()
         : m_spheroid()

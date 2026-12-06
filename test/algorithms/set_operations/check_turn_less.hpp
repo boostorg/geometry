@@ -107,9 +107,11 @@ struct check_turn_less
                               interrupt_policy,
                               strategy);
 
-        using turn_less_type = bg::detail::turns::less_seg_fraction_other_op<decltype(strategy.segments())>;
 
-        verify_less_for_turns(turns, turn_less_type());
+        using turn_less_type = bg::detail::turns::less_seg_fraction_other_op
+            <decltype(strategy.segments())>;
+
+        verify_less_for_turns(turns, turn_less_type::on_geometry(geometry1, strategy));
     }
 };
 

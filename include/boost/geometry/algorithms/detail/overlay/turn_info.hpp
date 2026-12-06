@@ -12,12 +12,14 @@
 
 
 #include <array>
+#include <type_traits>
 
 #include <boost/geometry/core/coordinate_type.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/policies/robustness/segment_ratio.hpp>
+#include <boost/geometry/strategies/intersection_result.hpp>
 
 namespace boost { namespace geometry
 {
@@ -48,7 +50,8 @@ enum method_type
         The class is to be included in the turn_info class, either direct
         or a derived or similar class with more (e.g. enrichment) information.
  */
-template <typename Point, typename SegmentRatio>
+
+template <typename Point, typename SegmentRatio, bool = strategies::detail::stores_fraction<SegmentRatio>::value>
 struct turn_operation
 {
     using segment_ratio_type = SegmentRatio;
@@ -58,6 +61,14 @@ struct turn_operation
     segment_ratio_type fraction;
 };
 
+template <typename Point, typename SegmentRatio>
+struct turn_operation<Point, SegmentRatio, false>
+{
+    using segment_ratio_type = SegmentRatio;
+
+    operation_type operation{operation_none};
+    segment_identifier seg_id;
+};
 
 /*!
     \brief Turn information: intersection point, method, and turn information

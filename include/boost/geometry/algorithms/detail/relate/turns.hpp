@@ -19,6 +19,7 @@
 #include <boost/geometry/algorithms/detail/overlay/do_reverse.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turns.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turn_info.hpp>
+#include <boost/geometry/algorithms/detail/turns/compare_turns.hpp>
 
 #include <boost/geometry/geometries/helper_geometry.hpp>
 
@@ -241,8 +242,12 @@ struct less
 {
     static_assert(OpId < 2, "Only 0 and 1 are valid OpIds.");
 
+    explicit less(Strategy const& strategy)
+        : m_strategy(strategy)
+    {}
+
     template <typename Turn>
-    static inline bool use_fraction(Turn const& left, Turn const& right)
+    inline bool use_fraction(Turn const& left, Turn const& right) const
     {
         using segments = decltype(std::declval<Strategy const&>().segments());
         int const order = segments::compare_position(left.operations[OpId].fraction,
@@ -250,14 +255,33 @@ struct less
         return order == 0 ? LessOp()(left, right) : order < 0;
     }
 
-    template <typename Turn>
-    inline bool operator()(Turn const& left, Turn const& right) const
-    {
-        segment_identifier const& sl = left.operations[OpId].seg_id;
-        segment_identifier const& sr = right.operations[OpId].seg_id;
+    template <typename Turn, typename Geometry>
+    bool use_position(Turn const& left, Turn const& right, Geometry const&, std::true_type) const
+    { return use_fraction(left, right); }
 
-        return sl < sr || ( sl == sr && use_fraction(left, right) );
+    template <typename Turn, typename Geometry>
+    bool use_position(Turn const& left, Turn const& right, Geometry const& geometry, std::false_type) const
+    {
+        int const order = geometry::detail::turns::compare_positions<OpId>(left, right, geometry, m_strategy);
+        return order == 0 ? LessOp()(left, right) : order < 0;
     }
+
+    template <typename Geometry>
+    auto on_geometry(Geometry const& geometry) const
+    {
+        auto const comparator = *this;
+        return [comparator, &geometry](auto const& left, auto const& right)
+        {
+            auto const& sl = left.operations[OpId].seg_id;
+            auto const& sr = right.operations[OpId].seg_id;
+            using turn = typename std::decay<decltype(left)>::type;
+            return sl < sr || (sl == sr && comparator.use_position(left, right, geometry,
+                strategies::detail::stores_fraction<typename turn::segment_ratio_type>()));
+        };
+    }
+
+private:
+    Strategy m_strategy;
 };
 
 }}} // namespace detail::relate::turns

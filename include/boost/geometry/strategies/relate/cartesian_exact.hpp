@@ -1,0 +1,206 @@
+// Boost.Geometry
+// Copyright (c) 2026 Tinko Bartels.
+// Distributed under the Boost Software License, Version 1.0.
+
+#ifndef BOOST_GEOMETRY_STRATEGIES_RELATE_CARTESIAN_EXACT_HPP
+#define BOOST_GEOMETRY_STRATEGIES_RELATE_CARTESIAN_EXACT_HPP
+
+#include <algorithm>
+#include <iterator>
+#include <type_traits>
+#include <utility>
+
+#include <boost/range/counting_range.hpp>
+#include <boost/geometry/core/static_assert.hpp>
+#include <boost/geometry/strategies/cartesian/exact/arithmetic.hpp>
+#include <boost/geometry/strategies/cartesian/exact/box_primitives.hpp>
+#include <boost/geometry/strategies/cartesian/exact/implicit_segment_intersection.hpp>
+#include <boost/geometry/strategies/cartesian/exact/relate_primitives.hpp>
+#include <boost/geometry/strategies/cartesian/exact/segment.hpp>
+#include <boost/geometry/strategies/cartesian/turn_in_ring_winding.hpp>
+#include <boost/geometry/strategies/relate/cartesian.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
+
+namespace boost { namespace geometry { namespace strategies
+{
+namespace detail { namespace exact_cartesian
+{
+template <typename Types> class bound_strategy;
+
+template <typename CoordinateType, typename A, typename B,
+          bool = source_geometry_detail::native_sources<CoordinateType, A, B>::value>
+struct bind_operation
+{
+    template <typename Apply>
+    static void apply(Apply&&)
+    {
+        BOOST_GEOMETRY_STATIC_ASSERT_FALSE(
+            "Exact Cartesian operations require supported, stable, losslessly promotable planar inputs.",
+            CoordinateType, A, B);
+    }
+};
+
+template <typename CoordinateType, typename A, typename B>
+struct bind_operation<CoordinateType, A, B, true>
+{
+    template <typename Apply>
+    static decltype(auto) apply(Apply&& run)
+    {
+        using types = operation_types<CoordinateType, A, B>;
+        geometry_context<types> context;
+        return std::forward<Apply>(run)(bound_strategy<types>(context));
+    }
+};
+}}
+
+namespace relate
+{
+
+namespace exact = strategies::detail::exact_cartesian;
+
+/*!
+\brief Exact topology for Cartesian straight-segment operations.
+\tparam CoordinateType Common coordinate type to which all input coordinates convert
+         losslessly: integral (up to 64 bits), float or double.
+\details Intersections remain implicit until output. Constructed float and double
+         coordinates are rounded to nearest in the output type, with ties to even.
+         Integral output uses BG conversion.
+         Rounding can collapse distinct exact vertices.
+         Floating-point inputs denote their exact binary values.
+         Supports relate and set operations on native points, segments,
+         linestrings, rings, polygons, their corresponding multi-geometries where the algorithm supports the combination.
+\note Requires finite two-dimensional inputs, round-to-nearest binary
+      arithmetic and no floating-point overflow or underflow. Compiler
+      options overriding the precise FP pragmas are not supported.
+*/
+template <typename CoordinateType>
+class cartesian_exact : public cartesian<CoordinateType>
+{
+    static_assert(exact::binary64_supported<CoordinateType>, "Exact Cartesian strategies require IEEE binary64 double");
+
+public:
+    template <typename Strategy, typename A, typename B, typename Apply>
+    static decltype(auto) with_operands(Strategy const&, A const& a, B const& b, Apply&& run)
+    {
+        return exact::bind_operation<CoordinateType, A, B>::apply(
+            [&](auto const& bound) -> decltype(auto)
+            {
+                return std::forward<Apply>(run)(a, b, bound);
+            });
+    }
+
+    static auto points()
+    { return exact::point_compare<CoordinateType, strategy::compare::less>{}; }
+
+    static auto side() { return exact::side<CoordinateType>{}; }
+
+    static auto clustering() { return points(); }
+
+    template <typename Compare, typename Equal>
+    using compare_type = exact::point_compare<CoordinateType, Compare>;
+
+    template <typename A, typename B>
+    static auto relate(A const&, B const&, std::enable_if_t<
+        util::is_pointlike<A>::value && util::is_pointlike<B>::value>* = nullptr)
+    { return exact::point_equal<CoordinateType>{}; }
+
+    template <typename A, typename B>
+    static auto relate(A const&, B const&, std::enable_if_t<
+        util::is_pointlike<A>::value && (util::is_linear<B>::value || util::is_polygonal<B>::value)>* = nullptr)
+    { return exact::winding<CoordinateType>{}; }
+};
+
+} // namespace relate
+
+namespace detail { namespace exact_cartesian
+{
+
+template <typename Types>
+class bound_strategy : public relate::cartesian_exact<typename Types::coordinate_type>
+{
+    using coordinate = typename Types::coordinate_type;
+    using context_type = geometry_context<Types>;
+    using point = point_ref<Types>;
+    context_type* m_context = nullptr;
+
+public:
+    bound_strategy() = default;
+    explicit bound_strategy(context_type& context) : m_context(&context) {}
+
+    using colocate_turns = std::false_type;
+    using segment_position_type = ratio_free_segment_order;
+    template <typename P> using intersection_point_type = point;
+    template <typename P> using intersection_result_type = segment_intersection_result<Types>;
+    template <typename Iterator, typename Box>
+    using section_point_type = typename section_search<coordinate>::template point_type<Iterator>;
+
+    template <typename Strategy, typename A, typename B, typename Apply>
+    static decltype(auto) with_operands(Strategy const& strategy, A const& a, B const& b, Apply&& run)
+    { return std::forward<Apply>(run)(a, b, strategy); }
+
+    auto segments() const { return implicit_segment_intersection<Types>(*m_context); }
+
+    static auto segment_position() { return exact_cartesian::segment_position<coordinate>{}; }
+    static auto section() { return section_search<coordinate>{}; }
+
+    template <typename Box>
+    static void expand_search_envelope(Box&) {}
+
+    template <typename Geometry, typename Box>
+    static auto envelope(Geometry const&, Box const&)
+    { return search_box_envelope{}; }
+
+    template <typename Box, typename Geometry>
+    static auto expand(Box const&, Geometry const&)
+    { return expand_search_box{}; }
+
+    template <typename Point, typename Box>
+    static auto covered_by(Point const&, Box const&, std::enable_if_t<util::is_pointlike<Point>::value>* = nullptr)
+    { return point_in_box<false>{}; }
+
+    template <typename A, typename B>
+    static auto covered_by(A const&, B const&, std::enable_if_t<util::is_box<A>::value && util::is_box<B>::value>* = nullptr)
+    { return box_in_box<false>{}; }
+
+    template <typename Point, typename Box>
+    static auto within(Point const&, Box const&, std::enable_if_t<util::is_pointlike<Point>::value>* = nullptr)
+    { return point_in_box<true>{}; }
+
+    template <typename A, typename B>
+    static auto within(A const&, B const&, std::enable_if_t<util::is_box<A>::value && util::is_box<B>::value>* = nullptr)
+    { return box_in_box<true>{}; }
+
+    template <typename A, typename B>
+    static auto disjoint(A const&, B const&, std::enable_if_t<util::is_box<A>::value && util::is_box<B>::value>* = nullptr)
+    { return exact_box_disjoint{}; }
+
+    template <typename Segment, typename Box>
+    static auto disjoint(Segment const&, Box const&, std::enable_if_t<util::is_segment<Segment>::value && util::is_box<Box>::value>* = nullptr)
+    { return exact_segment_box_disjoint{}; }
+
+};
+
+}} // namespace detail::exact_cartesian
+
+namespace relate
+{
+
+namespace services
+{
+
+template <typename Types>
+struct verify_turn_contacts<exact::bound_strategy<Types>> : std::false_type {};
+
+template <typename Types, typename Point>
+struct box_type<exact::bound_strategy<Types>, Point>
+{
+    using type = exact::search_box;
+};
+
+} // namespace services
+
+} // namespace relate
+
+}}} // namespace boost::geometry::strategies
+
+#endif

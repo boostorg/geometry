@@ -19,6 +19,7 @@
 #include <array>
 #include <cstddef>
 #include <map>
+#include <utility>
 
 #include <boost/concept_check.hpp>
 #include <boost/core/ignore_unused.hpp>
@@ -83,7 +84,6 @@ namespace boost { namespace geometry
 namespace detail { namespace get_turns
 {
 
-
 struct no_interrupt_policy
 {
     static bool const enabled = false;
@@ -97,6 +97,19 @@ struct no_interrupt_policy
         return false;
     }
 };
+
+template <typename TurnPolicy, typename Policy, typename... Args>
+auto apply_turn(Policy& policy, int, Args&&... args)
+    -> decltype(policy.contact_visitor(), void())
+{
+    TurnPolicy::apply(std::forward<Args>(args)..., policy.contact_visitor());
+}
+
+template <typename TurnPolicy, typename Policy, typename... Args>
+void apply_turn(Policy&, long, Args&&... args)
+{
+    TurnPolicy::apply(std::forward<Args>(args)...);
+}
 
 template
 <
@@ -372,10 +385,10 @@ public :
 
                     std::size_t const size_before = boost::size(turns);
 
-                    TurnPolicy::apply(make_oriented_edge<Reverse1>(unique_sub_range1, range1, index1),
-                                      make_oriented_edge<Reverse2>(unique_sub_range2, range2, index2),
-                                      ti, strategy,
-                                      std::back_inserter(turns));
+                    apply_turn<TurnPolicy>(interrupt_policy, 0,
+                        make_oriented_edge<Reverse1>(unique_sub_range1, range1, index1),
+                        make_oriented_edge<Reverse2>(unique_sub_range2, range2, index2),
+                        ti, strategy, std::back_inserter(turns));
 
                     if (InterruptPolicy::enabled)
                     {
@@ -503,7 +516,7 @@ public:
         using ip_type = typename boost::range_value<Turns>::type;
         using point_type = typename ip_type::point_type;
 
-        using box_type = model::box<point_type>;
+        using box_type = typename strategies::relate::services::box_type<Strategy, point_type>::type;
         using sections_type = geometry::sections<box_type, 2>;
 
         sections_type sec1, sec2;

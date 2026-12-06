@@ -12,6 +12,7 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_TURNS_REMOVE_DUPLICATE_TURNS_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_TURNS_REMOVE_DUPLICATE_TURNS_HPP
 
+
 #include <algorithm>
 #include <boost/geometry/algorithms/detail/equals/point_point.hpp>
 
@@ -36,15 +37,13 @@ struct remove_duplicate_turns<Turns, true>
     template <typename Strategy>
     static inline void apply(Turns& turns, Strategy const& strategy)
     {
-        turns.erase(
-            std::unique(turns.begin(), turns.end(),
-                [&](auto const& t1, auto const& t2)
-                {
-                    return detail::equals::equals_point_point(t1.point, t2.point, strategy)
-                        && t1.operations[0].seg_id == t2.operations[0].seg_id
-                        && t1.operations[1].seg_id == t2.operations[1].seg_id;
-                }),
-            turns.end());
+        auto const duplicate = [&](auto const& a, auto const& b)
+        {
+            return detail::equals::equals_point_point(a.point, b.point, strategy)
+                && a.operations[0].seg_id == b.operations[0].seg_id
+                && a.operations[1].seg_id == b.operations[1].seg_id;
+        };
+        turns.erase(std::unique(turns.begin(), turns.end(), duplicate), turns.end());
     }
 };
 

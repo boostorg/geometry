@@ -143,22 +143,24 @@ public:
         filter_continue_turns::apply(turns_wo_cont);
         filter_continue_turns::apply(rturns_wo_cont);
 
-        using segments = decltype(strategy.segments());
-        using turn_less = bg_turns::less_seg_fraction_other_op<segments>;
-        using reverse_turn_less = bg_turns::less_seg_fraction_other_op
-            <segments, std::greater<boost::geometry::signed_size_type>>;
+        using segment_topology = decltype(strategy.segments());
+        using less = bg_turns::less_seg_fraction_other_op<segment_topology>;
+        using reverse_less = bg_turns::less_seg_fraction_other_op
+            <segment_topology, std::greater<boost::geometry::signed_size_type>>;
 
+        auto const compare = less::on_geometry(linear1, strategy);
+        auto const compare_reversed = reverse_less::on_geometry(linear1, strategy);
         std::sort(boost::begin(turns_all), boost::end(turns_all),
-                  turn_less());
+                  compare);
 
         std::sort(boost::begin(turns_wo_cont), boost::end(turns_wo_cont),
-                  turn_less());
+                  compare);
 
         std::sort(boost::begin(rturns_all), boost::end(rturns_all),
-                  reverse_turn_less());
+                  compare_reversed);
 
         std::sort(boost::begin(rturns_wo_cont), boost::end(rturns_wo_cont),
-                  reverse_turn_less());
+                  compare_reversed);
 
         remove_duplicate_turns::apply(turns_all, strategy);
         remove_duplicate_turns::apply(turns_wo_cont, strategy);

@@ -11,9 +11,11 @@
 
 
 #include <cstddef>
+#include <type_traits>
 
-#include <boost/geometry/core/access.hpp>
+#include <boost/geometry/algorithms/detail/assign_indexed_point.hpp>
 #include <boost/geometry/core/point_type.hpp>
+#include <boost/geometry/geometries/pointing_segment.hpp>
 
 namespace boost { namespace geometry
 {
@@ -25,13 +27,10 @@ namespace detail
 template <typename Segment>
 struct segment_as_subrange
 {
-    segment_as_subrange(Segment const& s)
-        : m_segment(s)
+    explicit segment_as_subrange(Segment const& s)
     {
-        geometry::set<0>(m_p1, geometry::get<0, 0>(m_segment));
-        geometry::set<1>(m_p1, geometry::get<0, 1>(m_segment));
-        geometry::set<0>(m_p2, geometry::get<1, 0>(m_segment));
-        geometry::set<1>(m_p2, geometry::get<1, 1>(m_segment));
+        detail::assign_point_from_index<0>(s, m_p1);
+        detail::assign_point_from_index<1>(s, m_p2);
     }
 
     using point_type = geometry::point_type_t<Segment>;
@@ -47,8 +46,25 @@ struct segment_as_subrange
     }
 
     point_type m_p1, m_p2;
+};
 
-    Segment const& m_segment;
+template <typename Point>
+struct segment_as_subrange<model::pointing_segment<Point>>
+{
+    using point_type = typename std::remove_const<Point>::type;
+
+    explicit segment_as_subrange(model::pointing_segment<Point> const& segment)
+        : m_segment(segment)
+    {}
+
+    point_type const& at(std::size_t index) const
+    {
+        return *(index == 0 ? m_segment.first : m_segment.second);
+    }
+
+    static constexpr bool is_last_segment() { return true; }
+
+    model::pointing_segment<Point> const& m_segment;
 };
 
 } // namespace detail

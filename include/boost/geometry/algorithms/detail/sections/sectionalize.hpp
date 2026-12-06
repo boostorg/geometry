@@ -271,7 +271,7 @@ struct sectionalize_part
     {
         using section_type = typename boost::range_value<Sections>::type;
         using box_type = typename section_type::box_type;
-        using point_type = geometry::point_type_t<box_type>;
+        using point_type = typename Strategy::template section_point_type<Iterator, box_type>;
 
         static_assert
             (
