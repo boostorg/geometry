@@ -19,6 +19,7 @@
 #include <boost/geometry/algorithms/num_interior_rings.hpp>
 #include <boost/geometry/algorithms/relation.hpp>
 #include <boost/geometry/algorithms/relate.hpp>
+#include <boost/geometry/algorithms/sym_difference.hpp>
 #include <boost/geometry/algorithms/union.hpp>
 #include <boost/geometry/geometries/multi_linestring.hpp>
 #include <boost/geometry/geometries/multi_polygon.hpp>
@@ -64,6 +65,10 @@ void crossing()
     bg::difference(a, b, out, exact);
     BOOST_TEST_EQ(out.size(), 1u);
     BOOST_TEST(std::abs(area(out) - 49. / 12) < 1e-13);
+    out.clear();
+    bg::sym_difference(a, b, out, exact);
+    BOOST_TEST_EQ(out.size(), 2u);
+    BOOST_TEST(std::abs(area(out) - 20. / 3) < 1e-13);
     BOOST_TEST_EQ(bg::relation(a, b, exact).str(), "212101212");
     BOOST_TEST(bg::relate(a, b, bg::de9im::mask("T*T***T**"), exact));
 }
@@ -98,10 +103,73 @@ void shared_edge()
     BOOST_TEST_EQ(out.size(), 1u);
     BOOST_TEST_EQ(area(out), 14.);
     if (!out.empty()) BOOST_TEST_EQ(out.front().inners().size(), 1u);
+    out.clear();
+    bg::sym_difference(a, b, out, exact);
+    BOOST_TEST_EQ(out.size(), 1u);
+    BOOST_TEST_EQ(area(out), 14.);
+    if (!out.empty()) BOOST_TEST_EQ(out.front().inners().size(), 1u);
 }
 
 
+void two_turns_one_rounded_point()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using line = bg::model::linestring<point>;
+    using polygon = bg::model::polygon<point>;
+    auto const next = std::nextafter(1., 2.);
+    line const probe{{1, 0}, {2, 0}};
+    polygon sliver;
+    bg::exterior_ring(sliver).assign({{1, -2}, {1, 1}, {next, -2}, {1, -2}});
+    bg::strategies::relate::cartesian_exact<double> const exact;
+    BOOST_TEST_EQ(bg::relation(probe, sliver, exact).str(), "101F00212");
+    exact.with_operands(exact, probe, sliver, [](auto const& a, auto const& b, auto const& bound)
+    {
+        using access = decltype(bound.output());
+        typename access::template working_type<std::vector<line>> working;
+        bg::intersection(a, b, working, bound);
+        if (BOOST_TEST_EQ(working.size(), 1u) && BOOST_TEST_EQ(working.front().size(), 2u))
+        {
+            auto const& output = working.front();
+            namespace ex = bg::strategies::detail::exact_cartesian;
+            BOOST_TEST_EQ(ex::static_compare_coordinate<0>(output.front(), output.back()), -1);
+        }
+    });
+    std::vector<line> result;
+    bg::intersection(probe, sliver, result, exact);
+    if (BOOST_TEST_EQ(result.size(), 1u) && BOOST_TEST_EQ(result.front().size(), 2u))
+    {
+        BOOST_TEST_EQ(bg::get<0>(result.front().front()), 1.);
+        BOOST_TEST(within_ulp_steps(1., result.front().back().x(), 4));
+    }
+}
 
+void tangent_component_on_shared_edge()
+{
+    using polygon = bg::model::polygon<bg::model::d2::point_xy<double>>;
+    bg::model::multi_polygon<polygon> a;
+    polygon b;
+    bg::read_wkt("MULTIPOLYGON(((0 0,0 6,6 6,6 0,0 0)),((6 3,8 4,8 2,6 3)))", a);
+    bg::read_wkt("POLYGON((6 1,6 5,9 5,9 1,6 1))", b);
+    bg::strategies::relate::cartesian_exact<double> const exact;
+    using multi_polygon = bg::model::multi_polygon<polygon>;
+    multi_polygon result, expected;
+    auto const check = [&](char const* wkt)
+    {
+        bg::read_wkt(wkt, expected);
+        BOOST_TEST(bg::is_valid(result));
+        BOOST_TEST(bg::relate(result, expected, bg::de9im::mask("T*F**FFF*"), exact));
+        result.clear();
+        expected.clear();
+    };
+    bg::union_(a, b, result, exact);
+    check("MULTIPOLYGON(((0 0,0 6,6 6,6 5,9 5,9 1,6 1,6 0,0 0)))");
+    bg::difference(b, a, result, exact);
+    check("MULTIPOLYGON(((6 1,6 5,9 5,9 1,6 1),(6 3,8 2,8 4,6 3)))");
+    bg::sym_difference(a, b, result, exact);
+    BOOST_TEST_EQ(result.size(), 1u);
+    if (!result.empty()) BOOST_TEST_EQ(result.front().inners().size(), 1u);
+    check("MULTIPOLYGON(((0 0,0 6,6 6,6 5,9 5,9 1,6 1,6 0,0 0),(6 3,8 2,8 4,6 3)))");
+}
 
 void innermost_parent()
 {
@@ -163,6 +231,46 @@ void island_between_touching_subtractors()
     BOOST_TEST_EQ(surrounds, 1u);
 }
 
+void subdivided_shared_run()
+{
+    using polygon = bg::model::polygon<bg::model::d2::point_xy<double>>;
+    using result_type = bg::model::multi_polygon<polygon>;
+    bg::strategies::relate::cartesian_exact<double> const exact;
+
+    for (bool subdivide : {false, true})
+    {
+        polygon a, b;
+        bg::read_wkt(subdivide ? "POLYGON((0 -3,0 0,3 0,5 0,6 0,7 0,7 2,11 2,11 -3,8 -3,0 -3))"
+                              : "POLYGON((0 -3,0 0,7 0,7 2,11 2,11 -3,0 -3))", a);
+        bg::read_wkt(subdivide ? "POLYGON((4 -3,4 0,6 0,8 0,9 0,9 3,13 3,13 -3,10 -3,4 -3))"
+                              : "POLYGON((4 -3,4 0,9 0,9 3,13 3,13 -3,4 -3))", b);
+        for (unsigned rotation = 0; rotation != 3; ++rotation)
+        {
+            result_type result;
+            auto const check = [&](char const* wkt)
+            {
+                result_type expected;
+                bg::read_wkt(wkt, expected);
+                BOOST_TEST(bg::is_valid(result));
+                BOOST_TEST(bg::relate(result, expected, bg::de9im::mask("T*F**FFF*")));
+                result.clear();
+            };
+
+            bg::union_(a, b, result, exact);
+            check("MULTIPOLYGON(((0 -3,0 0,7 0,7 2,9 2,9 3,13 3,13 -3,0 -3)))");
+            bg::intersection(b, a, result, exact);
+            check("MULTIPOLYGON(((4 -3,4 0,9 0,9 2,11 2,11 -3,4 -3)))");
+            bg::difference(a, b, result, exact);
+            check("MULTIPOLYGON(((0 -3,0 0,4 0,4 -3,0 -3)),((7 0,7 2,9 2,9 0,7 0)))");
+            bg::sym_difference(a, b, result, exact);
+            check("MULTIPOLYGON(((0 -3,0 0,4 0,4 -3,0 -3)),((7 0,7 2,9 2,9 0,7 0)),"
+                  "((9 2,9 3,13 3,13 -3,11 -3,11 2,9 2)))");
+            auto& ring = bg::exterior_ring(a);
+            std::rotate(ring.begin(), ring.begin() + 2, ring.end() - 1);
+            ring.back() = ring.front();
+        }
+    }
+}
 
 void earlier_shared_run_event()
 {
@@ -198,6 +306,39 @@ void earlier_shared_run_event()
     });
 }
 
+void wide_integer_input()
+{
+    using integer = std::int64_t;
+    using polygon = bg::model::polygon<bg::model::d2::point_xy<integer>>;
+    integer const x = (integer(1) << 60) - 1;
+    polygon a, b;
+    a.outer() = {{x, 0}, {x, 2}, {x + 3, 2}, {x + 3, 0}, {x, 0}};
+    b.outer() = {{x + 1, 1}, {x + 4, 2}, {x + 4, -1}, {x + 1, 1}};
+    bg::strategies::relate::cartesian_exact<integer> const exact;
+
+    BOOST_TEST_EQ(bg::relation(a, b, exact).str(), "212101212");
+    // Inspect the polygon counts before native output rounds the large x
+    // coordinates onto one another.
+    exact.with_operands(exact, a, b, [x](auto const& first, auto const& second, auto const& strategy)
+    {
+        using access = decltype(strategy.output());
+        typename access::template working_type<std::vector<polygon>> result;
+        bg::sym_difference(first, second, result, strategy);
+        BOOST_TEST_EQ(result.size(), 2u);
+        // Both components reach the same exact crossing (x+3, 5/3).
+        auto const x_crossing = bg::strategies::detail::exact_cartesian::expand_coordinate(x + 3);
+        for (auto const& component : result)
+        {
+            auto const& ring = component.outer();
+            BOOST_TEST(std::any_of(ring.begin(), ring.end(), [&](auto const& p)
+            {
+                auto const h = p.expanded();
+                return (h.x - x_crossing * h.w).sign() == 0
+                    && (h.y * 3.0 - h.w * 5.0).sign() == 0;
+            }));
+        }
+    });
+}
 
 
 
@@ -205,8 +346,12 @@ int main()
 {
     crossing();
     shared_edge();
+    two_turns_one_rounded_point();
+    tangent_component_on_shared_edge();
     innermost_parent();
+    subdivided_shared_run();
     earlier_shared_run_event();
     island_between_touching_subtractors();
+    wide_integer_input();
     return boost::report_errors();
 }

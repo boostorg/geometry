@@ -17,6 +17,8 @@
 
 
 #include <iterator>
+#include <type_traits>
+#include <utility>
 
 #include <boost/geometry/core/primary_single_tag.hpp>
 #include <boost/geometry/core/tag_cast.hpp>
@@ -25,6 +27,7 @@
 #include <boost/geometry/geometries/adapted/boost_variant.hpp>
 #include <boost/geometry/geometries/multi_polygon.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/overlay/working_output.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
@@ -38,6 +41,20 @@ namespace boost { namespace geometry
 namespace detail { namespace sym_difference
 {
 
+struct shared_edge_policy : get_turns::no_interrupt_policy
+{
+    bool& shared;
+
+    explicit shared_edge_policy(bool& shared_edge) : shared(shared_edge) {}
+
+    auto contact_visitor() const
+    {
+        return [&](std::size_t count)
+        {
+            if (count == 2) shared = true;
+        };
+    }
+};
 
 template <typename GeometryOut>
 struct compute_difference
@@ -47,12 +64,14 @@ struct compute_difference
         typename Geometry1,
         typename Geometry2,
         typename OutputIterator,
-        typename Strategy
+        typename Strategy,
+        typename... Visitors
     >
     static inline OutputIterator apply(Geometry1 const& geometry1,
                                        Geometry2 const& geometry2,
                                        OutputIterator out,
-                                       Strategy const& strategy)
+                                       Strategy const& strategy,
+                                       Visitors&&... visitors)
     {
         return geometry::dispatch::intersection_insert
             <
@@ -68,7 +87,7 @@ struct compute_difference
                     <
                         geometry::point_order<Geometry2>::value, true
                     >::value
-            >::apply(geometry1, geometry2, out, strategy);
+            >::apply(geometry1, geometry2, out, strategy, std::forward<Visitors>(visitors)...);
     }
 };
 
@@ -103,6 +122,26 @@ struct sym_difference_generic
 template <typename GeometryOut, typename Areal1, typename Areal2>
 struct sym_difference_areal_areal
 {
+private:
+    template <typename OutputIterator, typename Strategy>
+    static bool first_difference(Areal1 const& a, Areal2 const& b, OutputIterator out,
+                                 Strategy const& strategy, std::true_type)
+    {
+        bool shared = false;
+        detail::overlay::overlay_null_visitor visitor;
+        compute_difference<GeometryOut>::apply(a, b, out, strategy, visitor, shared_edge_policy(shared));
+        return !shared;
+    }
+
+    template <typename OutputIterator, typename Strategy>
+    static bool first_difference(Areal1 const& a, Areal2 const& b, OutputIterator out,
+                                 Strategy const& strategy, std::false_type)
+    {
+        compute_difference<GeometryOut>::apply(a, b, out, strategy);
+        return false;
+    }
+
+public:
     template
     <
         typename OutputIterator,
@@ -123,15 +162,26 @@ struct sym_difference_areal_areal
         std::back_insert_iterator<helper_geometry_type> oit12(diff12);
         std::back_insert_iterator<helper_geometry_type> oit21(diff21);
 
-        compute_difference
-            <
-                GeometryOut
-            >::apply(areal1, areal2, oit12, strategy);
+        using verified_polygonal_contacts = std::integral_constant<bool,
+            util::is_polygonal<Areal1>::value && util::is_polygonal<Areal2>::value
+            && std::is_same<detail::overlay::areal_verify_policy<Strategy>,
+                            detail::overlay::policy_verified_contacts>::value>;
+        bool const independent = first_difference(areal1, areal2, oit12, strategy,
+                                                  verified_polygonal_contacts{});
 
         compute_difference
             <
                 GeometryOut
             >::apply(areal2, areal1, oit21, strategy);
+
+        // The two differences have disjoint interiors and can only share an
+        // edge on the common boundary of the original inputs.
+        if (independent)
+        {
+            for (auto& p : diff12) *out++ = std::move(p);
+            for (auto& p : diff21) *out++ = std::move(p);
+            return out;
+        }
 
         return geometry::dispatch::union_insert
             <
@@ -624,10 +674,8 @@ struct sym_difference
                              Collection & output_collection,
                              Strategy const& strategy)
     {
-        resolve_collection::sym_difference
-            <
-                Geometry1, Geometry2, Collection
-            >::apply(geometry1, geometry2, output_collection, strategy);
+        detail::overlay::apply_set_operation<resolve_collection::sym_difference>(
+            geometry1, geometry2, output_collection, strategy);
     }
 };
 
@@ -659,10 +707,7 @@ struct sym_difference<default_strategy, false>
                              Collection & output_collection,
                              default_strategy)
     {
-        typedef typename strategies::relate::services::default_strategy
-            <
-                Geometry1, Geometry2
-            >::type strategy_type;
+        using strategy_type = typename strategies::relate::services::default_strategy<Geometry1, Geometry2>::type;
 
         sym_difference
             <
