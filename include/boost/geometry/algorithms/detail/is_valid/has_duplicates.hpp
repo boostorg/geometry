@@ -15,6 +15,7 @@
 #include <boost/range/begin.hpp>
 #include <boost/range/end.hpp>
 #include <boost/range/size.hpp>
+#include <boost/range/value_type.hpp>
 
 #include <boost/geometry/core/closure.hpp>
 
@@ -36,9 +37,25 @@ namespace detail { namespace is_valid
 template <typename Range>
 struct has_duplicates
 {
+private:
+    template <typename Point, typename Strategy>
+    static auto equal(Point const& a, Point const& b, Strategy const& strategy, int)
+        -> decltype(strategy.points().equals(a, b))
+    {
+        return strategy.points().equals(a, b);
+    }
+
+    template <typename Point, typename Strategy>
+    static bool equal(Point const& a, Point const& b, Strategy const&, long)
+    {
+        using value_type = typename boost::range_value<Range>::type;
+        return geometry::equal_to<value_type, -1, typename Strategy::cs_tag>{}(a, b);
+    }
+
+public:
     template <typename VisitPolicy, typename Strategy>
     static inline bool apply(Range const& range, VisitPolicy& visitor,
-                             Strategy const& )
+                             Strategy const& strategy)
     {
         boost::ignore_unused(visitor);
 
@@ -49,19 +66,12 @@ struct has_duplicates
             return ! visitor.template apply<no_failure>();
         }
 
-        geometry::equal_to
-            <
-                typename boost::range_value<Range>::type,
-                -1,
-                typename Strategy::cs_tag
-            > equal;
-
         auto it = boost::begin(view);
         auto const end = boost::end(view);
         auto next = it;
         for (++next; next != end; ++it, ++next)
         {
-            if ( equal(*it, *next) )
+            if (equal(*it, *next, strategy, 0))
             {
                 return ! visitor.template apply<failure_duplicate_points>(*it);
             }

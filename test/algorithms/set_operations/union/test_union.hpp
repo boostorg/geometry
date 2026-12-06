@@ -22,6 +22,7 @@
 #include <count_set.hpp>
 #include <expectation_limits.hpp>
 #include <algorithms/check_validity.hpp>
+#include <algorithms/check_rounded_output.hpp>
 #include "../setop_output_type.hpp"
 
 #include <boost/core/ignore_unused.hpp>
@@ -55,6 +56,7 @@ struct ut_settings : public ut_base_settings
 {
     double percentage = 0.001;
     bool ignore_validity_on_invalid_input = true;
+    bool check_rounded = false;
 };
 
 template <typename Range>
@@ -103,7 +105,12 @@ void test_union(std::string const& caseid, G1 const& g1, G2 const& g2,
         std::string message;
         bool const valid = check_validity<result_type>::apply(clip, caseid,
             g1, g2, message, settings.ignore_validity_on_invalid_input);
-        BOOST_CHECK_MESSAGE(valid,
+        BOOST_CHECK_MESSAGE(valid || (settings.check_rounded
+            && check_rounded_output(g1, g2, clip,
+                [](auto const& a, auto const& b, auto& out, auto const& strategy)
+                {
+                    bg::union_(a, b, out, strategy);
+                })),
             "union: " << caseid << " not valid: " << message
             << " type: " << (type_for_assert_message<G1, G2>()));
     }

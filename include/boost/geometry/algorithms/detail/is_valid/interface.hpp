@@ -25,6 +25,8 @@
 #include <boost/geometry/policies/is_valid/failure_type_policy.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
 #include <boost/geometry/strategies/detail.hpp>
+#include <boost/geometry/strategies/detail/cartesian_exact_default.hpp>
+#include <boost/geometry/strategies/detail/operation_binding.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
 #include <boost/geometry/strategies/relate3/services.hpp>
 #include <boost/geometry/strategies/relate3/cartesian.hpp>
@@ -47,7 +49,11 @@ struct is_valid
                              VisitPolicy& visitor,
                              Strategy const& strategy)
     {
-        return dispatch::is_valid<Geometry>::apply(geometry, visitor, strategy);
+        return strategies::detail::with_operation_operands(strategy, geometry, geometry,
+            [&](auto const& input, auto const&, auto const& bound)
+            {
+                return dispatch::is_valid<Geometry>::apply(input, visitor, bound);
+            });
     }
 
 };
@@ -72,13 +78,17 @@ struct is_valid<Strategy, false>
 template <>
 struct is_valid<default_strategy, false>
 {
+private:
     template <typename Geometry, typename VisitPolicy>
-    static inline bool apply(Geometry const& geometry,
-                             VisitPolicy& visitor,
-                             default_strategy)
+    static bool apply(Geometry const& geometry, VisitPolicy& visitor, std::true_type)
     {
-        // NOTE: Currently the strategy is only used for Areal geometries
-        // Select strategy_type based on Geometry's dimension
+        using strategy_type = detail::cartesian_exact_default::strategy_t<true, Geometry, Geometry>;
+        return is_valid<strategy_type>::apply(geometry, visitor, strategy_type{});
+    }
+
+    template <typename Geometry, typename VisitPolicy>
+    static bool apply(Geometry const& geometry, VisitPolicy& visitor, std::false_type)
+    {
         using strategy_type = typename std::conditional_t
             <
                 geometry::dimension<Geometry>::value == 3,
@@ -87,6 +97,13 @@ struct is_valid<default_strategy, false>
             >::type;
 
         return dispatch::is_valid<Geometry>::apply(geometry, visitor, strategy_type());
+    }
+
+public:
+    template <typename Geometry, typename VisitPolicy>
+    static bool apply(Geometry const& geometry, VisitPolicy& visitor, default_strategy)
+    {
+        return apply(geometry, visitor, detail::cartesian_exact_default::pair<Geometry, Geometry>{});
     }
 };
 

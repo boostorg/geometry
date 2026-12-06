@@ -22,6 +22,7 @@
 #include <count_set.hpp>
 #include <expectation_limits.hpp>
 #include <algorithms/check_validity.hpp>
+#include <algorithms/check_rounded_output.hpp>
 #include "../setop_output_type.hpp"
 
 #include <boost/core/ignore_unused.hpp>
@@ -70,6 +71,7 @@ struct ut_settings : ut_base_settings
     bool sym_difference;
     bool validity_of_sym = true;
     bool remove_spikes = false;
+    bool check_rounded = false;
 
     // The validity check gives sometimes false negatives.
     // boost::geometry::is_valid can return FALSE while it is valid.
@@ -220,7 +222,15 @@ std::string test_difference(std::string const& caseid, G1 const& g1, G2 const& g
         typedef bg::model::multi_polygon<OutputType> result_type;
         std::string message;
         bool const valid = check_validity<result_type>::apply(result, caseid, g1, g2, message);
-        BOOST_CHECK_MESSAGE(valid,
+        BOOST_CHECK_MESSAGE(valid || (settings.check_rounded
+            && check_rounded_output(g1, g2, result,
+                [dtype](auto const& a, auto const& b, auto& out, auto const& strategy)
+                {
+                    if (dtype == difference_sym)
+                        bg::sym_difference(a, b, out, strategy);
+                    else
+                        bg::difference(a, b, out, strategy);
+                })),
             "difference: " << caseid << " not valid " << message
             << " type: " << (type_for_assert_message<G1, G2>()));
     }

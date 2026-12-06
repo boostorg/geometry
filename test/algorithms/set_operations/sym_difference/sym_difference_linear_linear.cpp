@@ -629,7 +629,6 @@ BOOST_AUTO_TEST_CASE( test_sym_difference_linestring_multilinestring )
          "lmlsdf18d"
          );
 
-#ifdef BOOST_GEOMETRY_TEST_FAILURES
     tester::apply
         (from_wkt<L>("LINESTRING(1 5,4 2,1 -1.1,1 6,1 189.7654,2 5,-0.7654 3)"),
          from_wkt<ML>("MULTILINESTRING((2 5,-0.7654 2),\
@@ -645,7 +644,6 @@ BOOST_AUTO_TEST_CASE( test_sym_difference_linestring_multilinestring )
          "lmlsdf19",
          1e-10
          );
-#endif
 }
 
 
@@ -782,14 +780,14 @@ BOOST_AUTO_TEST_CASE( test_sym_difference_multilinestring_multilinestring )
         );
 
     tester::apply
-        (from_wkt<ML>("MULTILINESTRING((0 0,10 0,20 1),(1 0,7 0),\
+        (from_wkt<ML>("MULTILINESTRING((0 0,10 0,20 1.25),(1 0,7 0),\
                        (10 10,20 10,30 20))"),
          from_wkt<ML>("MULTILINESTRING((1 1,2 0,4 0),\
-                       (-1 -1,0 0,9 0,11 10,12 10,13 0.3,14 0.4,15 0.5),\
+                       (-1 -1,0 0,9 0,11 10,12 10,13 0.375,14 0.5,15 0.625),\
                        (10 20,15 10,25 10,30 15))"),
-         from_wkt<ML>("MULTILINESTRING((9 0,10 0,13 0.3),(15 0.5,20 1),\
+         from_wkt<ML>("MULTILINESTRING((9 0,10 0,13 0.375),(15 0.625,20 1.25),\
                       (10 10,11 10),(12 10,15 10),(20 10,30 20),\
-                      (1 1,2 0),(-1 -1,0 0),(9 0,11 10),(12 10,13 0.3),\
+                      (1 1,2 0),(-1 -1,0 0),(9 0,11 10),(12 10,13 0.375),\
                       (10 20,15 10),(20 10,25 10,30 15))"),
          "mlmlsdf06",
          4.0 * std::numeric_limits<double>::epsilon()

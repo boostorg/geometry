@@ -25,11 +25,10 @@ void check_float_output()
     double const midpoint = 1 + std::ldexp(1.0, -24);
     segment const horizontal{{0, 0}, {2, 0}};
     std::vector<float_point> direct;
-    bg::strategies::relate::cartesian_exact<double> const exact;
     // This point is just above the binary32 midpoint. Narrow output still
     // must be rounded directly, without rounding to double first.
     segment const crossing{{midpoint, -1}, {std::nextafter(midpoint, 2.0), 3}};
-    BOOST_TEST(bg::intersection(horizontal, crossing, direct, exact));
+    BOOST_TEST(bg::intersection(horizontal, crossing, direct));
     if (BOOST_TEST_EQ(direct.size(), 1u))
         BOOST_TEST_EQ(direct.front().x(), std::nextafter(1.0f, 2.0f));
 
@@ -39,7 +38,7 @@ void check_float_output()
         segment const horizontal{{double(limit) - std::ldexp(1.0, 110), 0},
                                  {double(limit) + std::ldexp(1.0, 110), 0}};
         direct.clear();
-        BOOST_TEST(bg::intersection(horizontal, vertical, direct, exact));
+        BOOST_TEST(bg::intersection(horizontal, vertical, direct));
         if (BOOST_TEST_EQ(direct.size(), 1u))
             BOOST_TEST_EQ(direct.front().x(), limit);
     }

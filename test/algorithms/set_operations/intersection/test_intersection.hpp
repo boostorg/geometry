@@ -45,6 +45,7 @@
 #include <count_set.hpp>
 #include <expectation_limits.hpp>
 #include <algorithms/check_validity.hpp>
+#include <algorithms/check_rounded_output.hpp>
 #include "../setop_output_type.hpp"
 
 struct ut_settings : ut_base_settings
@@ -52,6 +53,7 @@ struct ut_settings : ut_base_settings
     double percentage;
     bool debug{false};
     bool test_point_count{false};
+    bool check_rounded{false};
 
     bool debug_wkt{false};
     bool debug_dsv{false};
@@ -115,7 +117,12 @@ void check_result(IntersectionOutput const& intersection_output,
         bool const valid = check_validity<IntersectionOutput>
                 ::apply(intersection_output, caseid, g1, g2, message);
 
-        BOOST_CHECK_MESSAGE(valid,
+        BOOST_CHECK_MESSAGE(valid || (settings.check_rounded
+            && check_rounded_output(g1, g2, intersection_output,
+                [](auto const& a, auto const& b, auto& out, auto const& strategy)
+                {
+                    bg::intersection(a, b, out, strategy);
+                })),
             "intersection: " << caseid << " not valid: " << message
             << " type: " << (type_for_assert_message<G1, G2>()));
     }

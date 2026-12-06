@@ -16,3 +16,10 @@ foreach(item IN ITEMS
         )
   boost_geometry_add_unit_test("algorithms" ${item})
 endforeach()
+
+if (APPLE AND BOOST_GEOMETRY_HONOR_FP_PRAGMAS)
+  # These fixtures depend on separate rounding during subdivision and
+  # near-zero area measurement, outside the exact predicate kernel.
+  target_compile_options(boost_geometry_algorithms_clustered_difference PRIVATE -ffp-contract=off)
+  target_compile_options(boost_geometry_algorithms_difference PRIVATE -ffp-contract=off)
+endif()

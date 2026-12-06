@@ -17,11 +17,14 @@
 
 #include <boost/geometry/geometries/register/point.hpp>
 #include <boost/geometry/geometries/polygon.hpp>
+#include <boost/geometry/strategies/index/cartesian.hpp>
 
 template <typename Params>
 void test_rtree(unsigned vcount)
 {
     typedef bg::model::point<double, 2, bg::cs::cartesian> point_t;
+    using strategy = bg::strategies::index::cartesian<>;
+    using parameters = bgi::parameters<Params, strategy>;
 
     std::vector<point_t> values;
 
@@ -35,10 +38,11 @@ void test_rtree(unsigned vcount)
 
     point_t qpt(0, 0);
 
-    BOOST_CHECK(bg::intersects(qpt, values[0]));
+    // This test checks pruning when the leaf predicate merges nearby points.
+    BOOST_CHECK(bg::intersects(qpt, values[0], strategy{}));
 
     {
-        bgi::rtree<point_t, Params> rt(values);
+        bgi::rtree<point_t, parameters> rt(values);
 
         std::vector<point_t> result;
         rt.query(bgi::intersects(qpt), std::back_inserter(result));
@@ -52,7 +56,7 @@ void test_rtree(unsigned vcount)
     }
 
     {
-        bgi::rtree<point_t, Params> rt;
+        bgi::rtree<point_t, parameters> rt;
         rt.insert(values);
 
         std::vector<point_t> result;

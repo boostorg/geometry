@@ -90,7 +90,7 @@ void test_all()
         "BOX(1941 2066, 2055 2166)", false);
 
     test_disjoint<polygon, box>("volker_albert_2",
-        "POLYGON((1941 2066,2055 2066,2055 2166,1941 2166))",
+        "POLYGON((1941 2066,1941 2166,2055 2166,2055 2066,1941 2066))",
         "BOX(1941 2066, 2055 2166)", false);
 }
 

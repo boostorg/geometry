@@ -22,7 +22,7 @@
 #include <boost/geometry/core/tags.hpp>
 #include <boost/geometry/core/tags.hpp>
 
-#include <boost/geometry/policies/compare.hpp>
+#include <boost/geometry/strategies/detail/point_topology.hpp>
 
 #include <boost/geometry/algorithms/detail/is_valid/has_duplicates.hpp>
 #include <boost/geometry/algorithms/detail/is_simple/failure_policy.hpp>
@@ -45,20 +45,14 @@ struct is_simple_multipoint
     template <typename Strategy>
     static inline bool apply(MultiPoint const& multipoint, Strategy const& strategy)
     {
-        typedef geometry::less
-            <
-                point_type_t<MultiPoint>,
-                -1,
-                Strategy
-            > less_type;
-
         if (boost::empty(multipoint))
         {
             return true;
         }
 
         MultiPoint mp(multipoint);
-        std::sort(boost::begin(mp), boost::end(mp), less_type());
+        std::sort(boost::begin(mp), boost::end(mp),
+                  strategies::detail::point_topology<Strategy>(strategy));
 
         simplicity_failure_policy policy;
         return ! detail::is_valid::has_duplicates<MultiPoint>::apply(mp, policy, strategy);

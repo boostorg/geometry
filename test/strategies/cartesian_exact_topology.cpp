@@ -73,7 +73,6 @@ void crossing()
     BOOST_TEST(bg::relate(a, b, bg::de9im::mask("T*T***T**"), exact));
 }
 
-
 void crossing_and_shared_edge()
 {
     using polygon = bg::model::polygon<bg::model::d2::point_xy<double>>;
@@ -131,6 +130,84 @@ void shared_edge()
     if (!out.empty()) BOOST_TEST_EQ(out.front().inners().size(), 1u);
 }
 
+void linear_and_point()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using line = bg::model::linestring<point>;
+    using polygon = bg::model::polygon<point>;
+    bg::strategies::relate::cartesian_exact<double> const exact;
+    line const a{{0, 0}, {1, 1}}, b{{0, 1}, {1, -1}};
+
+    BOOST_TEST_EQ(bg::relation(a, b, exact).str(), "0F1FF0102");
+    std::vector<point> points;
+    auto const check_crossing = [&]
+    {
+        if (BOOST_TEST_EQ(points.size(), 1u))
+        {
+            BOOST_TEST(within_ulp_steps(1.0 / 3, points.front().x(), 4));
+            BOOST_TEST(within_ulp_steps(1.0 / 3, points.front().y(), 4));
+        }
+        points.clear();
+    };
+    bg::intersection(a, b, points, exact);
+    check_crossing();
+
+    bg::model::segment<point> const first{a.front(), a.back()}, second{b.front(), b.back()};
+    bg::intersection(first, second, points, exact);
+    check_crossing();
+
+    polygon area;
+    bg::read_wkt("POLYGON((0 0,0 2,3 2,3 0,0 0))", area);
+    line const across{{-1, 1}, {4, 1}};
+    BOOST_TEST_EQ(bg::relation(across, area, exact).str(), "101FF0212");
+    std::vector<line> lines;
+    bg::intersection(across, area, lines, exact);
+    if (BOOST_TEST_EQ(lines.size(), 1u) && BOOST_TEST_EQ(lines.front().size(), 2u))
+    {
+        BOOST_TEST_EQ(lines.front().front().x(), 0.);
+        BOOST_TEST_EQ(lines.front().back().x(), 3.);
+    }
+
+    lines.clear();
+    line const overlap{{0.25, 0.25}, {0.75, 0.75}};
+    bg::difference(a, overlap, lines, exact);
+    BOOST_TEST_EQ(lines.size(), 2u);
+    lines.clear();
+    bg::union_(a, overlap, lines, exact);
+    BOOST_TEST_EQ(lines.size(), 1u);
+    lines.clear();
+    bg::sym_difference(a, overlap, lines, exact);
+    BOOST_TEST_EQ(lines.size(), 2u);
+
+    using multi_point = bg::model::multi_point<point>;
+    multi_point const p{{0, 0}, {1, 1}}, q{{1, 1}, {2, 2}};
+    auto const check_points = [&](multi_point const& expected)
+    {
+        multi_point actual;
+        actual.assign(points.begin(), points.end());
+        BOOST_TEST_EQ(actual.size(), expected.size());
+        BOOST_TEST(bg::equals(actual, expected, exact));
+        points.clear();
+    };
+    BOOST_TEST_EQ(bg::relation(p, q, exact).str(), "0F0FFF0F2");
+    bg::intersection(p, q, points, exact);
+    check_points({{1, 1}});
+    bg::union_(p, q, points, exact);
+    check_points({{0, 0}, {1, 1}, {2, 2}});
+    bg::difference(p, q, points, exact);
+    check_points({{0, 0}});
+    bg::sym_difference(p, q, points, exact);
+    check_points({{0, 0}, {2, 2}});
+
+    bg::model::multi_polygon<polygon> polygons;
+    polygons.push_back(area);
+    BOOST_TEST_EQ(bg::relation(p, polygons, exact).str(), "00FFFF212");
+    bg::intersection(p, polygons, points, exact);
+    check_points(p);
+
+    bg::intersection(p, a, points, exact);
+    check_points(p);
+}
 
 void two_turns_one_rounded_point()
 {
@@ -361,13 +438,97 @@ void wide_integer_input()
     });
 }
 
+void pointer_ring()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point>;
+    point vertices[] = {{0, 0}, {0, 2}, {2, 2}, {2, 0}, {0, 0}};
+    bg::model::ring<point*> ring;
+    for (auto& p : vertices)
+        ring.push_back(&p);
 
+    polygon other;
+    bg::read_wkt("POLYGON((1 1,1 3,3 3,3 1,1 1))", other);
+    std::vector<polygon> result;
+    BOOST_TEST(bg::intersection(ring, other, result));
+    BOOST_TEST_EQ(result.size(), 1u);
+    BOOST_TEST_EQ(area(result), 1.0);
+    BOOST_TEST_EQ(bg::relation(ring, other).str(), "212101212");
+}
+
+void reported_overlay_failures()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point>;
+    using multi_polygon = bg::model::multi_polygon<polygon>;
+    using line = bg::model::linestring<point>;
+    using multi_line = bg::model::multi_linestring<line>;
+    bg::strategies::relate::cartesian_exact<double> const exact;
+    polygon a, b;
+    multi_polygon result;
+
+    // #1530: the union used to be empty.
+    bg::read_wkt("POLYGON((547.0194 1164.9817,623.376 1088.6251,"
+                 "543.6382 1161.6005,547.0194 1164.9817))", a);
+    bg::read_wkt("POLYGON((547.2261 1164.775,543.2119 1160.7608,"
+                 "543.2119 1168.7892,547.2261 1164.775))", b);
+    bg::correct(a);
+    bg::correct(b);
+    bg::union_(a, b, result, exact);
+    BOOST_TEST_EQ(result.size(), 1u);
+    BOOST_TEST(bg::is_valid(result, exact));
+    BOOST_TEST(bg::covered_by(point{571, 1138}, result, exact));
+    BOOST_TEST(bg::covered_by(point{544, 1166}, result, exact));
+
+    // #1527: the common exterior survived, but the hole did not.
+    bg::read_wkt("POLYGON((-50 -700,200 -700,200 -400,-50 -400,-50 -700),"
+                 "(143.71912112544459 -640.85688015695428,-20.531113662680728 -596.48251770665092,"
+                 "11.976227963160776 -494.07687345015876,182.20939906121706 -484.68635936161877,"
+                 "143.71912112544459 -640.85688015695428))", a);
+    bg::read_wkt("POLYGON((-50 -700,200 -700,200 -400,-50 -400,-50 -700),"
+                 "(10.550792978348975 -498.56732331977702,16.680339907484505 -493.8173821347923,"
+                 "172.99896398156139 -485.19443143605173,180.00197087553684 -493.64278233032871,"
+                 "145.38914668438136 -634.08091554282805,136.98192827994293 -639.03673884872705,"
+                 "-13.648827749818118 -598.34185781644089,-18.374163168490689 -589.68762480124951,"
+                 "10.550792978348975 -498.56732331977702))", b);
+    bg::correct(a);
+    bg::correct(b);
+    result.clear();
+    bg::intersection(a, b, result, exact);
+    BOOST_TEST_EQ(result.size(), 1u);
+    BOOST_TEST_EQ(bg::num_interior_rings(result), 1u);
+    BOOST_TEST(bg::is_valid(result, exact));
+    BOOST_TEST(!bg::covered_by(point{80, -550}, result, exact));
+    BOOST_TEST(bg::covered_by(point{-40, -450}, result, exact));
+
+    // #1531: the last segment must be clipped. The short surviving prefix
+    // of that segment can collapse when its endpoint is rounded.
+    line input;
+    bg::read_wkt("LINESTRING(486.78775379764704 -528.60931833530685,"
+                 "499.53787190743543 -538.36997588501538,168.97836602079528 -538.36997588501538)", input);
+    bg::read_wkt("POLYGON((143.71912112544459 -640.85688015695428,"
+                 "646.73742063138911 -651.05633488141768,256.62589991312916 -352.41243784930231,"
+                 "182.20939906121706 -484.68635936161877,143.71912112544459 -640.85688015695428))", a);
+    bg::correct(a);
+    multi_line clipped;
+    bg::difference(input, a, clipped, exact);
+    if (BOOST_TEST_EQ(clipped.size(), 1u) && BOOST_TEST_GE(clipped.front().size(), 2u))
+    {
+        auto const& first = clipped.front().front();
+        auto const& last = clipped.front().back();
+        BOOST_TEST_EQ(first.x(), input.front().x());
+        BOOST_TEST_EQ(first.y(), input.front().y());
+        BOOST_TEST(within_ulp_steps(input[1].x(), last.x(), 4));
+        BOOST_TEST(within_ulp_steps(input[1].y(), last.y(), 4));
+    }
+}
 
 int main()
 {
     crossing();
     crossing_and_shared_edge();
     shared_edge();
+    linear_and_point();
     two_turns_one_rounded_point();
     tangent_component_on_shared_edge();
     innermost_parent();
@@ -375,5 +536,7 @@ int main()
     earlier_shared_run_event();
     island_between_touching_subtractors();
     wide_integer_input();
+    pointer_ring();
+    reported_overlay_failures();
     return boost::report_errors();
 }

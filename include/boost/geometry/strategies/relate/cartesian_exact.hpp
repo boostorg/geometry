@@ -102,6 +102,23 @@ public:
 
     static auto side() { return exact::side<CoordinateType>{}; }
 
+    using equality_box_type = model::box<model::point<CoordinateType, 2, cs::cartesian>>;
+    static constexpr unsigned all_equality_bounds = (1u << 4) - 1;
+
+    template <typename Point>
+    static int equality_bound_hits(Point const& point, equality_box_type const& bounds)
+    {
+        exact::check_coordinate_type<CoordinateType, Point>();
+        CoordinateType const min_x = geometry::get<min_corner, 0>(bounds);
+        CoordinateType const max_x = geometry::get<max_corner, 0>(bounds);
+        CoordinateType const min_y = geometry::get<min_corner, 1>(bounds);
+        CoordinateType const max_y = geometry::get<max_corner, 1>(bounds);
+        CoordinateType const x = geometry::get<0>(point), y = geometry::get<1>(point);
+        if (x < min_x || x > max_x || y < min_y || y > max_y) return -1;
+        return int(x == min_x) | (int(x == max_x) << 1)
+             | (int(y == min_y) << 2) | (int(y == max_y) << 3);
+    }
+
     template <typename P, typename Q>
     static std::enable_if_t<exact::native_double_pair<P, Q>::value, bool>
     segment_overlap_has_length(P const& a, P const& b, Q const& c, Q const& d)

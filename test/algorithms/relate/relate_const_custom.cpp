@@ -13,6 +13,7 @@
 #include <boost/geometry/algorithms/covered_by.hpp>
 #include <boost/geometry/algorithms/crosses.hpp>
 #include <boost/geometry/algorithms/disjoint.hpp>
+#include <boost/geometry/algorithms/equals.hpp>
 #include <boost/geometry/algorithms/intersects.hpp>
 #include <boost/geometry/algorithms/overlaps.hpp>
 #include <boost/geometry/algorithms/relate.hpp>
@@ -52,6 +53,8 @@ int test_main(int, char* [])
 
     // areal/areal
     test_relate_const(rectangle, triangle, false, false, false, true, true, false, false, false);
+    BOOST_CHECK(bg::equals(rectangle, rectangle));
+    BOOST_CHECK(!bg::equals(rectangle, triangle));
 
     // point/areal
     test_relate_const(rectangle.front(), triangle, false, false, true, false, false, false, false, false);

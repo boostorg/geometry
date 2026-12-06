@@ -19,13 +19,16 @@
 #include <iostream>
 #include <fstream>
 #include <iomanip>
+#include <type_traits>
 
 #include <geometry_test_common.hpp>
 #include <expectation_limits.hpp>
+#include <algorithms/check_validity.hpp>
 
 #include <boost/geometry/algorithms/envelope.hpp>
 #include <boost/geometry/algorithms/area.hpp>
 #include <boost/geometry/algorithms/buffer.hpp>
+#include <boost/geometry/algorithms/convert.hpp>
 #include <boost/geometry/algorithms/correct.hpp>
 #include <boost/geometry/algorithms/disjoint.hpp>
 #include <boost/geometry/algorithms/intersects.hpp>
@@ -40,6 +43,7 @@
 #include <boost/geometry/geometries/geometries.hpp>
 
 #include <boost/geometry/strategies/strategies.hpp>
+#include <boost/geometry/strategies/relate/cartesian.hpp>
 
 #include <boost/geometry/strategies/buffer.hpp>
 
@@ -353,9 +357,12 @@ void test_buffer(std::string const& caseid,
               );
     }
 
-    if (settings.test_validity() && ! bg::is_valid(buffered))
+    if (settings.test_validity())
     {
-        BOOST_CHECK_MESSAGE(bg::is_valid(buffered), complete.str() <<  " is not valid");
+        std::string reason;
+        bool const valid = check_binary_polygon_validity(buffered, reason,
+            has_binary_polygon_coordinates<bg::model::multi_polygon<GeometryOut>>{});
+        BOOST_CHECK_MESSAGE(valid, complete.str() << " is not valid: " << reason);
     }
 
 #if defined(TEST_WITH_CSV)

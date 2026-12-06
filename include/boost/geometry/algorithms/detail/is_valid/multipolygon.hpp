@@ -20,6 +20,7 @@
 #include <boost/iterator/filter_iterator.hpp>
 #include <boost/range/begin.hpp>
 #include <boost/range/end.hpp>
+#include <boost/range/iterator_range_core.hpp>
 #include <boost/range/value_type.hpp>
 
 #include <boost/geometry/core/exterior_ring.hpp>
@@ -103,7 +104,7 @@ private:
             }
         }
 
-        using box_type = geometry::model::box<point_type_t<MultiPolygon>>;
+        using box_type = typename strategies::relate::services::box_type<Strategy, point_type_t<MultiPolygon>>::type;
         using item_type = typename base::template partition_item<PolygonIterator, box_type>;
 
         // put polygon iterators without turns in a vector
@@ -123,7 +124,7 @@ private:
 
         geometry::partition
             <
-                geometry::model::box<point_type_t<MultiPolygon>>
+                box_type
             >::apply(polygon_iterators, item_visitor,
                      typename base::template expand_box<Strategy>(strategy),
                      typename base::template overlaps_box<Strategy>(strategy));
@@ -302,13 +303,10 @@ public:
         // compute turns and check if all are acceptable
         debug_phase::apply(2);
 
-        using has_valid_turns =  has_valid_self_turns
-            <
-                MultiPolygon,
-                typename Strategy::cs_tag
-            >;
+        using has_valid_turns = has_valid_self_turns<MultiPolygon, Strategy>;
 
-        std::deque<typename has_valid_turns::turn_type> turns;
+        using turns_type = std::deque<typename has_valid_turns::turn_type>;
+        turns_type turns;
         bool has_invalid_turns =
             ! has_valid_turns::apply(multipolygon, turns, visitor, strategy);
         debug_print_turns(turns.begin(), turns.end());
@@ -317,6 +315,11 @@ public:
         {
             return false;
         }
+
+        if (use_ring_order<Strategy>::value)
+            for (auto const& polygon : boost::make_iterator_range(multipolygon))
+                if (!base::has_valid_ring_orientations(polygon, visitor, strategy, use_ring_order<Strategy>{}))
+                    return false;
 
 
         // check if each polygon's interior rings are inside the

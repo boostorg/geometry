@@ -9,6 +9,7 @@
 // http://www.boost.org/LICENSE_1_0.txt)
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "test_convex_hull.hpp"
@@ -122,6 +123,16 @@ int test_main(int, char* [])
 {
     using boost::multiprecision::cpp_dec_float_50;
     test_all<double, cpp_dec_float_50>();
+
+#ifdef BOOST_GEOMETRY_DETAIL_HAS_CARTESIAN_EXACT_DEFAULT
+    using point = bg::model::d2::point_xy<std::int_least64_t>;
+    std::int_least64_t const b = std::int_least64_t(1) << 56;
+    // All four distinct corners convert to the same binary64 point.
+    bg::model::multi_point<point> const input{{b, b}, {b, b + 1}, {b + 1, b + 1}, {b + 1, b}};
+    bg::model::ring<point> hull;
+    bg::convex_hull(input, hull);
+    BOOST_CHECK_EQUAL(hull.size(), 5u);
+#endif
 
     return 0;
 }

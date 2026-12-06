@@ -15,6 +15,7 @@
 
 #include <boost/geometry/geometries/register/ring.hpp>
 #include <boost/geometry/geometries/register/linestring.hpp>
+#include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 
 
 static std::string const simplex
@@ -968,6 +969,23 @@ void test_different()
     }
 }
 
+void test_exact_shrinking_buffer()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point, false>;
+    auto input = bg::from_wkt<polygon>(issue_1262);
+    bg::correct(input);
+    bg::model::multi_polygon<polygon> out;
+    namespace sb = bg::strategy::buffer;
+    bg::buffer(input, out, sb::distance_symmetric<double>{-1}, sb::side_straight{},
+        sb::join_round{4}, sb::end_round{4}, sb::point_square{},
+        bg::strategies::relate::cartesian_exact<double>{});
+    BOOST_CHECK_EQUAL(out.size(), 1u);
+    BOOST_CHECK_CLOSE(bg::area(out), 8.9161, 0.01);
+    std::string reason;
+    BOOST_CHECK_MESSAGE(check_binary_polygon_validity(out, reason, std::true_type{}), reason);
+}
+
 int test_main(int, char* [])
 {
     BoostGeometryWriteTestConfiguration();
@@ -999,6 +1017,7 @@ int test_main(int, char* [])
 #endif
 
     test_different();
+    test_exact_shrinking_buffer();
 
     return 0;
 }

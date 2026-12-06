@@ -16,7 +16,6 @@
 
 #include <boost/geometry/io/dsv/write.hpp>
 #include <boost/geometry/util/constexpr.hpp>
-#include <boost/geometry/util/range.hpp>
 #include <boost/geometry/algorithms/validity_failure_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/debug_turn_info.hpp>
 
@@ -141,8 +140,8 @@ private:
         }
     };
 
-    template <typename Turns>
-    struct process_data<failure_self_intersections, Turns>
+    template <typename Diagnostic>
+    struct process_data<failure_self_intersections, Diagnostic>
     {
         static inline
         void apply_to_segment_identifier(std::ostringstream& oss,
@@ -156,12 +155,11 @@ private:
         }
 
         static inline void apply(std::ostringstream& oss,
-                                 Turns const& turns)
+                                 Diagnostic const& diagnostic)
         {
-            typedef typename boost::range_value<Turns>::type turn_type;
-            turn_type const& turn = range::front(turns);
+            auto const& turn = diagnostic.first;
             oss << ". A self-intersection point was found at "
-                << geometry::dsv(turn.point);
+                << geometry::dsv(diagnostic.second());
 
             oss << "; method: " << method_char(turn.method)
                 << "; operations: "

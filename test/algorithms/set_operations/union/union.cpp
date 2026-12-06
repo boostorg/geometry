@@ -441,11 +441,15 @@ void test_areal()
     TEST_UNION(issue_1081c, 1, 1, -1, 2338.08);
     TEST_UNION_REV(issue_1081c, 1, 1, -1, 2338.08);
 
-    TEST_UNION(issue_1100, 1, 0, -1, 1.46181);
-    TEST_UNION_REV(issue_1100, 1, 0, -1, 1.46181);
+    // The stored binary64 input polygons have a gap.
+    constexpr bool exact = bg::detail::cartesian_exact_default::pair<Polygon, Polygon>::value
+        && std::is_same<ct, double>::value;
+    TEST_UNION(issue_1100, exact ? 2 : 1, 0, -1, 1.46181);
+    TEST_UNION_REV(issue_1100, exact ? 2 : 1, 0, -1, 1.46181);
 
-    TEST_UNION(issue_1108, 1, 0, -1, 12.1742);
-    TEST_UNION_REV(issue_1108, 1, 0, -1, 12.1742);
+    // The small hole is present when there is no tolerance to close it.
+    TEST_UNION(issue_1108, 1, exact ? 1 : 0, -1, 12.1742);
+    TEST_UNION_REV(issue_1108, 1, exact ? 1 : 0, -1, 12.1742);
 
     TEST_UNION(issue_1183, 1, 0, -1, 607.6507);
     TEST_UNION_REV(issue_1183, 1, 0, -1, 607.6507);

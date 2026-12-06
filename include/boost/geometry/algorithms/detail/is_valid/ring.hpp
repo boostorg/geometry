@@ -17,6 +17,8 @@
 
 #include <boost/range/size.hpp>
 
+#include <type_traits>
+#include <utility>
 #include <boost/core/ignore_unused.hpp>
 
 #include <boost/geometry/core/closure.hpp>
@@ -34,16 +36,17 @@
 #include <boost/geometry/algorithms/validity_failure_type.hpp>
 #include <boost/geometry/algorithms/detail/equals/point_point.hpp>
 #include <boost/geometry/algorithms/detail/num_distinct_consecutive_points.hpp>
+#include <boost/geometry/algorithms/detail/overlay/ring_topology.hpp>
 #include <boost/geometry/algorithms/detail/is_valid/has_duplicates.hpp>
 #include <boost/geometry/algorithms/detail/is_valid/has_invalid_coordinate.hpp>
 #include <boost/geometry/algorithms/detail/is_valid/has_spikes.hpp>
 #include <boost/geometry/algorithms/detail/is_valid/has_valid_self_turns.hpp>
 #include <boost/geometry/algorithms/dispatch/is_valid.hpp>
+#include <boost/geometry/strategies/detail/ring_topology.hpp>
 
 // TEMP - with UmbrellaStrategy this will be not needed
 #include <boost/geometry/strategy/area.hpp>
 #include <boost/geometry/strategies/area/services.hpp>
-// TODO: use point_order instead of area
 
 #ifdef BOOST_GEOMETRY_TEST_DEBUG
 #include <boost/geometry/io/dsv/write.hpp>
@@ -92,21 +95,37 @@ struct is_topologically_closed<Ring, closed>
 };
 
 
-// TODO: use calculate_point_order here
+template <typename Strategy>
+using use_ring_order = std::integral_constant<bool,
+    strategies::detail::ring_topology_type<Strategy>::use_for_validity>;
+
 template <typename Ring, bool IsInteriorRing>
 struct is_properly_oriented
 {
+private:
+    template <typename Strategy>
+    static bool oriented(Ring const& ring, Strategy const& strategy, std::false_type)
+    {
+        auto const area = detail::area::ring_area::apply(ring, strategy);
+        return IsInteriorRing ? area < 0 : area > 0;
+    }
+
+    template <typename Strategy>
+    static bool oriented(Ring const& ring, Strategy const& strategy, std::true_type)
+    {
+        auto const order = detail::overlay::ring_topology::calculate_point_order(ring, strategy.ring_topology());
+        return order != geometry::order_undetermined
+            && (IsInteriorRing != (order == geometry::point_order<Ring>::value));
+    }
+
+public:
     template <typename VisitPolicy, typename Strategy>
     static inline bool apply(Ring const& ring, VisitPolicy& visitor,
                              Strategy const& strategy)
     {
         boost::ignore_unused(visitor);
 
-        // Check area
-        auto const area = detail::area::ring_area::apply(ring, strategy);
-        decltype(area) const zero = 0;
-
-        if (IsInteriorRing ? (area < zero) : (area > zero))
+        if (oriented(ring, strategy, use_ring_order<Strategy>{}))
         {
             return visitor.template apply<no_failure>();
         }
@@ -171,9 +190,10 @@ struct is_valid_ring
             is_topologically_closed<Ring>::apply(ring, visitor, strategy)
             && ! has_duplicates<Ring>::apply(ring, visitor, strategy)
             && ! has_spikes<Ring>::apply(ring, visitor, strategy)
-            && (! CheckSelfIntersections
-                || has_valid_self_turns<Ring, typename Strategy::cs_tag>::apply(ring, visitor, strategy))
-            && is_properly_oriented<Ring, IsInteriorRing>::apply(ring, visitor, strategy);
+            && (! CheckSelfIntersections || has_valid_self_turns<Ring, Strategy>::apply(ring, visitor, strategy))
+            // Polygon validation checks all self-turns before using exact ring order.
+            && ((!CheckSelfIntersections && use_ring_order<Strategy>::value)
+                || is_properly_oriented<Ring, IsInteriorRing>::apply(ring, visitor, strategy));
     }
 };
 

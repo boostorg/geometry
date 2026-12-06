@@ -25,6 +25,7 @@
 #include <boost/geometry/core/tag_cast.hpp>
 #include <boost/geometry/geometries/adapted/boost_variant.hpp> // For backward compatibility
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/exact_default_dispatch.hpp>
 #include <boost/geometry/algorithms/detail/overlay/working_output.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
@@ -554,7 +555,10 @@ struct difference<default_strategy, false>
                              Collection & output_collection,
                              default_strategy)
     {
-        using strategy_type = typename strategies::relate::services::default_strategy<Geometry1, Geometry2>::type;
+        namespace exact = detail::cartesian_exact_default;
+        using strategy_type = exact::strategy_t<
+            exact::set_operation<exact::operation::difference, Geometry1, Geometry2, Collection>(),
+            Geometry1, Geometry2>;
 
         difference
             <

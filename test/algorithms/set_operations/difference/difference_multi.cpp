@@ -42,6 +42,8 @@
 template <typename Ring, typename Polygon, typename MultiPolygon>
 void test_areal()
 {
+    constexpr bool binary64 = bg::detail::cartesian_exact_default::pair<MultiPolygon, MultiPolygon>::value
+        && std::is_same<bg::coordinate_type_t<Polygon>, double>::value;
     test_one<Polygon, MultiPolygon, MultiPolygon>("parallel_graph_arcs",
         "MULTIPOLYGON(((140 60,160 60,140 75,140 60)),"
         "((140 60,140 45,160 45,140 60)),((160 60,160 45,180 45,160 60)))",
@@ -148,9 +150,16 @@ void test_areal()
         TEST_DIFFERENCE_WITH(0, 1, ggl_list_20120221_volker, 2, 7962.66, 2, 2775258.93, 4);
     }
 
-    TEST_DIFFERENCE(bug_21155501, 1, 3.758937, 1, 1.78e-15, 1);
-
-    TEST_DIFFERENCE(ticket_9081, 2, 0.0907392476356186, 4, 0.126018011439877, count_set(3, 4));
+    {
+        ut_settings settings;
+        settings.check_rounded = true;
+        // The retained binary64 result has genuine slivers which can
+        // collapse or meet after the vertices are rounded.
+        TEST_DIFFERENCE_WITH(0, 1, bug_21155501, 1, expectation_limits(3.758937), binary64 ? 4 : 1,
+            (binary64 ? optional_sliver(1e-14) : expectation_limits(1.78e-15)), binary64 ? 5 : 1);
+        TEST_DIFFERENCE_WITH(0, 1, ticket_9081, 2, 0.0907392476356186, 4, 0.126018011439877,
+            (binary64 ? count_set(5) : count_set(3, 4)));
+    }
 
     TEST_DIFFERENCE(ticket_12503, 46, 920.625, 4, 7.625, 50);
 
@@ -159,9 +168,11 @@ void test_areal()
         ut_settings settings;
         settings.percentage = 0.001;
 
-        TEST_DIFFERENCE_WITH(0, 1, issue_630_a, 0, expectation_limits(0.0), 1, (expectation_limits(2.023, 2.2004)), 1);
-        TEST_DIFFERENCE_WITH(0, 1, issue_630_b, 1, 0.0056089, 2, 1.498976, 3);
-        TEST_DIFFERENCE_WITH(0, 1, issue_630_c, 0, 0, 1, 1.493367, 1);
+        // Binary64 inputs have a nonzero sliver in each case.
+        TEST_DIFFERENCE_WITH(0, 1, issue_630_a, binary64 ? 1 : 0, expectation_limits(0.0), 1,
+            (expectation_limits(2.023, 2.2004)), binary64 ? 2 : 1);
+        TEST_DIFFERENCE_WITH(0, 1, issue_630_b, binary64 ? 2 : 1, 0.0056089, 2, 1.498976, binary64 ? 4 : 3);
+        TEST_DIFFERENCE_WITH(0, 1, issue_630_c, binary64 ? 1 : 0, 0, 1, 1.493367, binary64 ? 2 : 1);
         // symmetric-difference output has a self-intersection
         settings.validity_of_sym = false;
         TEST_DIFFERENCE_WITH(0, 1, issue_643, 1, expectation_limits(76.5385), optional(), optional_sliver(1.0e-6), count_set(1, 2));

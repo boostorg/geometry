@@ -29,6 +29,7 @@
 #include <boost/geometry/geometries/concepts/check.hpp>
 #include <boost/geometry/iterators/ever_circling_iterator.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/strategies/detail/cartesian_exact_default.hpp>
 #include <boost/geometry/strategies/is_convex/cartesian.hpp>
 #include <boost/geometry/strategies/is_convex/geographic.hpp>
 #include <boost/geometry/strategies/is_convex/spherical.hpp>
@@ -251,10 +252,11 @@ struct is_convex<default_strategy, false>
     template <typename Geometry>
     static bool apply(Geometry const& geometry, default_strategy const& )
     {
-        typedef typename strategies::is_convex::services::default_strategy
+        using stock_strategy = typename strategies::is_convex::services::default_strategy<Geometry>::type;
+        using strategy_type = typename detail::cartesian_exact_default::native_predicate_strategy
             <
-                Geometry
-            >::type strategy_type;
+                Geometry, stock_strategy, strategies::is_convex::cartesian<>
+            >::type;
 
         return dispatch::is_convex<Geometry>::apply(geometry, strategy_type());
     }

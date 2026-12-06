@@ -8,6 +8,7 @@
 #include <boost/core/lightweight_test.hpp>
 #include <boost/geometry.hpp>
 #include <boost/geometry/geometries/adapted/boost_variant2.hpp>
+#include <boost/geometry/strategies/detail/cartesian_exact_default.hpp>
 #include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 #include <expectation_limits.hpp>
 
@@ -29,6 +30,8 @@ static_assert(sources::native_sources<double, input, polygon>::value,
               "Explicit exact operations accept collections of supported geometries");
 static_assert(!sources::native_sources<double, nonplanar_input, polygon>::value,
               "Every alternative must be planar");
+static_assert(!bg::detail::cartesian_exact_default::pair<input, polygon>::value,
+              "Explicit collection support does not opt collections into the default");
 
 double area(output const& result)
 {
