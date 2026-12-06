@@ -23,6 +23,8 @@
 #include <boost/geometry/core/coordinate_type.hpp>
 #include <boost/geometry/core/coordinate_system.hpp>
 #include <boost/geometry/core/coordinate_dimension.hpp>
+#include <boost/geometry/core/tag.hpp>
+#include <boost/geometry/core/tags.hpp>
 #include <boost/geometry/util/math.hpp>
 
 namespace boost { namespace geometry
@@ -58,6 +60,43 @@ public:
 
 private:
     Geometry & m_geometry;
+};
+
+constexpr std::size_t runtime_point_index = static_cast<std::size_t>(-1);
+
+// Read an endpoint or a planar box corner without copying coordinates or
+// needing a distinct type for each endpoint.
+template <typename Geometry>
+class indexed_point_view<Geometry, runtime_point_index>
+{
+    Geometry* m_geometry = nullptr;
+    std::size_t m_index = 0;
+
+    template <std::size_t Dimension>
+    auto get(segment_tag) const
+    {
+        return m_index == 0 ? geometry::get<0, Dimension>(*m_geometry)
+                            : geometry::get<1, Dimension>(*m_geometry);
+    }
+
+    template <std::size_t Dimension>
+    auto get(box_tag) const
+    {
+        static_assert(geometry::dimension<Geometry>::value == 2, "Expected a planar box");
+        // Lower left, upper left, upper right, lower right.
+        bool const upper = Dimension == 0 ? m_index >= 2 : m_index == 1 || m_index == 2;
+        return upper ? geometry::get<max_corner, Dimension>(*m_geometry)
+                     : geometry::get<min_corner, Dimension>(*m_geometry);
+    }
+
+public:
+    indexed_point_view() = default;
+    indexed_point_view(Geometry& geometry, std::size_t index)
+        : m_geometry(&geometry), m_index(index)
+    {}
+
+    template <std::size_t Dimension>
+    auto get() const { return get<Dimension>(geometry::tag_t<Geometry>{}); }
 };
 
 }

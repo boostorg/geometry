@@ -9,6 +9,7 @@ foreach(item IN ITEMS
     buffer_join
     buffer_join_geo
     buffer_side_straight
+    cartesian_exact_arithmetic
     cross_track
     crossings_multiply
     distance_default_result
@@ -36,3 +37,15 @@ foreach(item IN ITEMS
   )
   boost_geometry_add_unit_test("strategies" ${item})
 endforeach()
+
+boost_geometry_add_unit_test("strategies_fallback" cartesian_exact_arithmetic)
+target_compile_definitions(${BOOST_GEOMETRY_UNIT_TEST_NAME}
+  PRIVATE BOOST_GEOMETRY_TEST_FORCE_EXACT_FALLBACK)
+
+# The exact kernel assumes that error-free transforms are not contracted.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  target_compile_options(${BOOST_GEOMETRY_UNIT_TEST_NAME} PRIVATE -ffp-contract=off)
+  foreach(item IN ITEMS cartesian_exact_arithmetic)
+    target_compile_options(boost_geometry_strategies_${item} PRIVATE -ffp-contract=off)
+  endforeach()
+endif()

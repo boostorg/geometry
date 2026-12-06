@@ -395,21 +395,10 @@ struct cartesian_segments
             = typename side::services::default_strategy
                 <cartesian_tag, CalculationType>::type;
         side_info sides;
-        sides.set<0>(side_strategy_type::apply(q1, q2, p1),
-                     side_strategy_type::apply(q1, q2, p2));
-
-        if (sides.same<0>())
+        if (geometry::detail::disjoint_by_side(p1, p2, q1, q2,
+            [](auto const& a, auto const& b, auto const& p)
+            { return side_strategy_type::apply(a, b, p); }, sides))
         {
-            // Both points are at same side of other segment, we can leave
-            return Policy::disjoint();
-        }
-
-        sides.set<1>(side_strategy_type::apply(p1, p2, q1),
-                     side_strategy_type::apply(p1, p2, q2));
-
-        if (sides.same<1>())
-        {
-            // Both points are at same side of other segment, we can leave
             return Policy::disjoint();
         }
 

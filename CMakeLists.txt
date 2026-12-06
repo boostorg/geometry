@@ -30,6 +30,7 @@ target_link_libraries(boost_geometry
     Boost::lexical_cast
     Boost::math
     Boost::move
+    Boost::mp11
     Boost::mpl
     Boost::multiprecision
     Boost::numeric_conversion
@@ -41,6 +42,7 @@ target_link_libraries(boost_geometry
     Boost::tuple
     Boost::utility
     Boost::variant
+    Boost::variant2
 )
 
 # Required for Boost.Geometry Index
@@ -57,7 +59,6 @@ if(BOOST_GEOMETRY_BUILD_OPTIONAL)
       Boost::fusion
       Boost::integer
       Boost::polygon
-      Boost::variant2
   )
 
   # Mentioned in SRS Shared_grids_boost (which is optional)
@@ -104,6 +105,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")
           interprocess
           lexical_cast
           math
+          mp11
           multiprecision
           program_options
           qvm
@@ -111,6 +113,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")
           serialization
           tokenizer
           variant
+          variant2
           test)
 
     if (BOOST_SRC_DIR_IS_VALID)

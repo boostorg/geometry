@@ -15,7 +15,22 @@
 
 #include <boost/geometry/util/math.hpp>
 
+#include <cmath>
+#include <cstddef>
 #include <ostream>
+
+template <typename Float>
+bool within_ulp_steps(Float expected, Float actual, std::size_t count)
+{
+    if (!std::isfinite(expected) || !std::isfinite(actual))
+        return false;
+    while (expected != actual && count != 0)
+    {
+        expected = std::nextafter(expected, actual);
+        --count;
+    }
+    return expected == actual;
+}
 
 // Structure to manage expectations: there might be small variations in area, for different
 // types or options, which are all acceptable. With tolerance this is inconvenient.
