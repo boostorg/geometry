@@ -28,6 +28,9 @@ test-suite boost-geometry-strategies
                                                   <toolset>gcc:<cxxflags>-ffp-contract=off
                                                   <define>BOOST_GEOMETRY_TEST_FORCE_EXACT_FALLBACK
                                                 : strategies_fallback_cartesian_exact_arithmetic ]
+    [ run cartesian_exact_boxes.cpp          : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                : strategies_cartesian_exact_boxes ]
     [ run cartesian_exact_topology.cpp       : : : <toolset>clang:<cxxflags>-ffp-contract=off
                                                   <toolset>gcc:<cxxflags>-ffp-contract=off
                                                 : strategies_cartesian_exact_topology ]

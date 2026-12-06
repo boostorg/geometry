@@ -10,6 +10,7 @@ foreach(item IN ITEMS
     buffer_join_geo
     buffer_side_straight
     cartesian_exact_arithmetic
+    cartesian_exact_boxes
     cartesian_exact_topology
     cross_track
     crossings_multiply
@@ -46,7 +47,7 @@ target_compile_definitions(${BOOST_GEOMETRY_UNIT_TEST_NAME}
 # The exact kernel assumes that error-free transforms are not contracted.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
   target_compile_options(${BOOST_GEOMETRY_UNIT_TEST_NAME} PRIVATE -ffp-contract=off)
-  foreach(item IN ITEMS cartesian_exact_arithmetic cartesian_exact_topology)
+  foreach(item IN ITEMS cartesian_exact_arithmetic cartesian_exact_boxes cartesian_exact_topology)
     target_compile_options(boost_geometry_strategies_${item} PRIVATE -ffp-contract=off)
   endforeach()
 endif()

@@ -15,6 +15,7 @@
 #include <boost/geometry/strategies/cartesian/exact/arithmetic.hpp>
 #include <boost/geometry/strategies/cartesian/exact/box_primitives.hpp>
 #include <boost/geometry/strategies/cartesian/exact/geometry_conversion.hpp>
+#include <boost/geometry/strategies/cartesian/exact/implicit_box_clipping.hpp>
 #include <boost/geometry/strategies/cartesian/exact/relate_primitives.hpp>
 #include <boost/geometry/strategies/cartesian/exact/ring_topology_strategy.hpp>
 #include <boost/geometry/strategies/cartesian/exact/segment.hpp>
@@ -69,7 +70,7 @@ namespace exact = strategies::detail::exact_cartesian;
          Rounding can collapse distinct exact vertices.
          Floating-point inputs denote their exact binary values.
          Supports relate and set operations on native points, segments,
-         linestrings, rings, polygons, their corresponding multi-geometries where the algorithm supports the combination.
+         linestrings, rings, polygons, their corresponding multi-geometries, and boxes where the algorithm supports the combination.
 \note Requires finite two-dimensional inputs, round-to-nearest binary
       arithmetic and no floating-point overflow or underflow. Compiler
       options overriding the precise FP pragmas are not supported.
@@ -147,6 +148,22 @@ public:
 
     template <typename Box>
     static void expand_search_envelope(Box&) {}
+
+    template <typename Box, typename Point>
+    auto clip(Box const& box) const
+    {
+        return implicit_box_clipper<Types>(*m_context, box);
+    }
+
+    template <typename Box>
+    auto box_boundary(Box const& box) const
+    {
+        typename working_geometry_models<Types>::template ring<true, true> ring;
+        output().box_to_ring(box, ring);
+        return ring;
+    }
+
+    static exact_box_intersection box_intersection() { return {}; }
 
     template <typename Geometry, typename Box>
     static auto envelope(Geometry const&, Box const&)

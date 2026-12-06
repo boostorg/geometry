@@ -45,9 +45,8 @@ struct box_areal
                              Strategy const& strategy,
                              std::true_type /*is_cartesian*/)
     {
-        using box_view = boost::geometry::box_view<Box>;
-        box_view view(box);
-        areal_areal<box_view, Areal>::apply(view, areal, result, strategy);
+        auto const view = strategy.box_boundary(box);
+        areal_areal<std::decay_t<decltype(view)>, Areal>::apply(view, areal, result, strategy);
     }
 
     template <typename Result, typename Strategy>

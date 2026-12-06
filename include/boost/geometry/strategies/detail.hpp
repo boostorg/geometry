@@ -29,6 +29,7 @@
 #include <boost/geometry/srs/spheroid.hpp>
 #include <boost/geometry/util/type_traits.hpp>
 #include <boost/geometry/util/expand_by_epsilon.hpp>
+#include <boost/geometry/views/box_view.hpp>
 
 
 namespace boost { namespace geometry
@@ -75,6 +76,9 @@ struct umbrella_strategy
     {
         return strategy::intersection::liang_barsky<Box, Point>(box);
     }
+
+    template <typename Box>
+    static geometry::box_view<Box> box_boundary(Box const& box) { return geometry::box_view<Box>(box); }
 
     template <typename Input, typename Output>
     static inline void convert_output(Input const& input, Output& output);

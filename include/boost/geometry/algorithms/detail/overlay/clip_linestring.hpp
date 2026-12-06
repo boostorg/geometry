@@ -38,6 +38,16 @@ namespace boost { namespace geometry
 namespace detail { namespace intersection
 {
 
+template <typename Range>
+inline void set_clipped_edge(Range&, bool) {}
+
+template <typename Range, typename Result>
+inline auto set_clipped_edge(Range& range, Result const& result)
+    -> decltype(result.set_output_edge(range))
+{
+    result.set_output_edge(range);
+}
+
 /*!
     \brief Clips a linestring or segment with a box
     \details Sends the resulting linestrings to the specified output iterator.
@@ -103,7 +113,8 @@ OutputIterator clip_range_with_box(Source const& source, OutputIterator out,
 
         bool c1 = false;
         bool c2 = false;
-        if (!clipping.clip_segment(source, index, *previous, *vertex, p1, p2, c1, c2))
+        auto const clipped = clipping.clip_segment(source, index, *previous, *vertex, p1, p2, c1, c2);
+        if (!clipped)
         {
             finish();
         }
@@ -120,6 +131,7 @@ OutputIterator clip_range_with_box(Source const& source, OutputIterator out,
             {
                 detail::overlay::append_with_duplicates(line_out, p1);
             }
+            set_clipped_edge(line_out, clipped);
             detail::overlay::append_no_duplicates(line_out, p2,
                                                   clipping.get_equals_point_point_strategy());
 
