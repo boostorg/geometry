@@ -70,10 +70,12 @@ namespace exact = strategies::detail::exact_cartesian;
          Rounding can collapse distinct exact vertices.
          Floating-point inputs denote their exact binary values.
          Supports relate and set operations on native points, segments,
-         linestrings, rings, polygons, their corresponding multi-geometries, and boxes where the algorithm supports the combination.
+         linestrings, rings, polygons, their corresponding multi-geometries,
+         boxes and geometry collections where the algorithm supports the combination.
 \note Requires finite two-dimensional inputs, round-to-nearest binary
       arithmetic and no floating-point overflow or underflow. Compiler
       options overriding the precise FP pragmas are not supported.
+\note On MSVC, collection operations require standard-conforming mode (/permissive-).
 */
 template <typename CoordinateType>
 class cartesian_exact : public cartesian<CoordinateType>

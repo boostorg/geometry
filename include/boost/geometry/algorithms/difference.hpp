@@ -381,7 +381,7 @@ struct difference
 
             g1_minus_gc2(g1, rtree2, out, strategy);
 
-            detail::intersection::gc_move_multi_back(output_collection, out);
+            detail::intersection::gc_move_multi_back(output_collection, out, strategy);
 
             return true;
         }, geometry1);
@@ -398,7 +398,7 @@ private:
             geometry::detail::convert_to_output<G1, single_out_t>::apply(g1, out_it, strategy);
         }
 
-        using box1_t = detail::gc_make_rtree_box_t<G1>;
+        using box1_t = detail::gc_make_rtree_box_t<G1, Strategy>;
         box1_t b1 = geometry::return_envelope<box1_t>(g1, strategy);
         strategy.expand_search_envelope(b1);
 

@@ -431,14 +431,14 @@ struct union_
             {
                 tuple_out_t out;
                 merge_group(gc1_view, gc2_view, strategy, inters_group, out);
-                detail::intersection::gc_move_multi_back(geometry_out, boost::get<0>(out));
-                detail::intersection::gc_move_multi_back(geometry_out, boost::get<1>(out));
-                detail::intersection::gc_move_multi_back(geometry_out, boost::get<2>(out));
+                detail::intersection::gc_move_multi_back(geometry_out, boost::get<0>(out), strategy);
+                detail::intersection::gc_move_multi_back(geometry_out, boost::get<1>(out), strategy);
+                detail::intersection::gc_move_multi_back(geometry_out, boost::get<2>(out), strategy);
                 return true;
             },
             [&](auto const& disjoint_group)
             {
-                copy_disjoint(gc1_view, gc2_view, disjoint_group, geometry_out);
+                copy_disjoint(gc1_view, gc2_view, disjoint_group, geometry_out, strategy);
             });
     }
 
@@ -511,9 +511,10 @@ private:
         boost::get<2>(out) = std::move(a);
     }
 
-    template <typename GC1View, typename GC2View, typename Group>
+    template <typename GC1View, typename GC2View, typename Group, typename Strategy>
     static inline void copy_disjoint(GC1View const& gc1_view, GC2View const& gc2_view,
-                                     Group const& disjoint_group, GeometryOut& geometry_out)
+                                     Group const& disjoint_group, GeometryOut& geometry_out,
+                                     Strategy const& strategy)
     {
         for (auto const& id : disjoint_group)
         {
@@ -521,41 +522,28 @@ private:
             {
                 traits::iter_visit<GC1View>::apply([&](auto const& g1)
                 {
-                    copy_one(g1, geometry_out);
+                    copy_one(g1, geometry_out, strategy);
                 }, boost::begin(gc1_view) + id.gc_id);
             }
             else
             {
                 traits::iter_visit<GC2View>::apply([&](auto const& g2)
                 {
-                    copy_one(g2, geometry_out);
+                    copy_one(g2, geometry_out, strategy);
                 }, boost::begin(gc2_view) + id.gc_id);
             }
         }
     }
 
-    template <typename G, std::enable_if_t<util::is_pointlike<G>::value, int> = 0>
-    static inline void copy_one(G const& g, GeometryOut& geometry_out)
+    template <typename G, typename Strategy>
+    static inline void copy_one(G const& g, GeometryOut& geometry_out, Strategy const& strategy)
     {
-        multi_point_t p;
-        geometry::convert(g, p);
-        detail::intersection::gc_move_multi_back(geometry_out, p);
-    }
-
-    template <typename G, std::enable_if_t<util::is_linear<G>::value, int> = 0>
-    static inline void copy_one(G const& g, GeometryOut& geometry_out)
-    {
-        multi_linestring_t l;
-        geometry::convert(g, l);
-        detail::intersection::gc_move_multi_back(geometry_out, l);
-    }
-
-    template <typename G, std::enable_if_t<util::is_areal<G>::value, int> = 0>
-    static inline void copy_one(G const& g, GeometryOut& geometry_out)
-    {
-        multi_polygon_t a;
-        geometry::convert(g, a);
-        detail::intersection::gc_move_multi_back(geometry_out, a);
+        using multi = std::conditional_t<util::is_pointlike<G>::value, multi_point_t,
+            std::conditional_t<util::is_linear<G>::value, multi_linestring_t, multi_polygon_t>>;
+        using single = typename boost::range_value<multi>::type;
+        multi converted;
+        detail::convert_to_output<G, single>::apply(g, geometry::range::back_inserter(converted), strategy);
+        detail::intersection::gc_move_multi_back(geometry_out, converted, strategy);
     }
     /*
     template <typename Multi1, typename Multi2, typename Strategy>

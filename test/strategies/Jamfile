@@ -31,6 +31,10 @@ test-suite boost-geometry-strategies
     [ run cartesian_exact_boxes.cpp          : : : <toolset>clang:<cxxflags>-ffp-contract=off
                                                   <toolset>gcc:<cxxflags>-ffp-contract=off
                                                 : strategies_cartesian_exact_boxes ]
+    [ run cartesian_exact_collections.cpp    : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                  <toolset>msvc:<cxxflags>/permissive-
+                                                : strategies_cartesian_exact_collections ]
     [ run cartesian_exact_topology.cpp       : : : <toolset>clang:<cxxflags>-ffp-contract=off
                                                   <toolset>gcc:<cxxflags>-ffp-contract=off
                                                 : strategies_cartesian_exact_topology ]
