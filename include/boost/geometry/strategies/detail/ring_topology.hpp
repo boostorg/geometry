@@ -4,13 +4,22 @@
 #ifndef BOOST_GEOMETRY_STRATEGIES_DETAIL_RING_TOPOLOGY_HPP
 #define BOOST_GEOMETRY_STRATEGIES_DETAIL_RING_TOPOLOGY_HPP
 
+#include <type_traits>
+#include <utility>
+
 #include <boost/geometry/util/math.hpp>
 
 namespace boost { namespace geometry { namespace strategies { namespace detail
 {
 
+template <typename Strategy>
+using ring_topology_type = std::decay_t<decltype(std::declval<Strategy const&>().ring_topology())>;
+
 struct area_ring_topology
 {
+    static constexpr bool use_area = true;
+    static constexpr bool use_for_validity = false;
+
     template <typename Area>
     static int area_sign(Area const& area)
     {
@@ -36,6 +45,10 @@ struct area_ring_topology
         return math::abs(area);
     }
 };
+
+template <typename Point>
+struct topological_ring_tag {};
+
 
 }}}} // namespace boost::geometry::strategies::detail
 

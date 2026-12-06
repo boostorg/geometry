@@ -22,14 +22,28 @@ namespace detail { namespace overlay
 {
 
 
+template <typename ComparableDistance>
+struct continuation_measure
+{
+    ComparableDistance ahead_distance_of_side_change{-1};
+
+    // For CC turns, the side of the ahead segment.
+    // 1 for left, -1 for right, 0 for collinear, -99 for unassigned.
+    int ahead_side{-99};
+};
+
+template <>
+struct continuation_measure<void> {};
+
+
 /*!
 \brief Keeps info to enrich intersection info (per source)
 \details Class to keep information necessary for traversal phase (a phase
     of the overlay process). The information is gathered during the
     enrichment phase
  */
-template<typename Point>
-struct enrichment_info
+template <typename Point, typename ComparableDistance = coordinate_type_t<Point>>
+struct enrichment_info : continuation_measure<ComparableDistance>
 {
     inline signed_size_type get_next_turn_index() const
     {
@@ -44,6 +58,9 @@ struct enrichment_info
     // same but now IP index, so "next IP index" but not on THIS segment
     signed_size_type travels_to_ip_index{-1};
 
+    // Used only by ratio-free traversal when both ends are on one segment.
+    bool wraps_same_segment{false};
+
     bool startable{true}; // Can be used to start a traversal
 
     // Counts if polygons left/right of this operation.
@@ -51,9 +68,8 @@ struct enrichment_info
     signed_size_type count_left{-1};
     signed_size_type count_right{-1};
 
-    // Incoming:
+    // Incoming on the left:
     signed_size_type count_left_incoming{-1};
-    signed_size_type count_right_incoming{-1};
 
     // Set to true if the turn is traversed.
     // This is used for one condition.
@@ -68,17 +84,6 @@ struct enrichment_info
     // (again) two operations originating in the same cluster.
     std::size_t rank{0};
 
-    // For CC turns, the distance ahead to the first side change
-    using comparable_distance_type = coordinate_type_t<Point>;
-    comparable_distance_type ahead_distance_of_side_change{-1};
-
-    // For CC turns, the side of the ahead segment.
-    // Indicated conform side strategies:
-    //   1 for left
-    //  -1 for right
-    //   0 for collinear
-    // -99 for unassigned
-    int ahead_side{-99};
 };
 
 

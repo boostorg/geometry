@@ -12,7 +12,10 @@
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_operation_id.hpp>
+#include <boost/geometry/algorithms/detail/overlay/traversal_info.hpp>
+#include <boost/geometry/strategies/detail/distance_measure.hpp>
 
+#include <functional>
 #include <set>
 #include <utility>
 
@@ -124,12 +127,10 @@ bool is_better_collinear_for_union(Operation const& op, Operation const& other_o
     // For a right turn (-1), the one with the largest distance is preferred.
     // For collinear (0), it should not matter.
 
-    return
-        op.enriched.ahead_side == 1
-        ? op.enriched.ahead_distance_of_side_change
-            <= other_op.enriched.ahead_distance_of_side_change
-        : op.enriched.ahead_distance_of_side_change
-            >= other_op.enriched.ahead_distance_of_side_change;
+    auto const& distance = op.enriched.ahead_distance_of_side_change;
+    auto const& other_distance = other_op.enriched.ahead_distance_of_side_change;
+    return op.enriched.ahead_side == 1
+        ? distance <= other_distance : other_distance <= distance;
 }
 
 // The same for intersection - but it needs turns for the same target ahead check.
@@ -153,8 +154,7 @@ bool is_better_collinear_for_intersection(Operation const& op, Operation const& 
         return target_ahead.second;
     }
 
-    return op.enriched.ahead_distance_of_side_change
-        <= other_op.enriched.ahead_distance_of_side_change;
+    return op.enriched.ahead_distance_of_side_change <= other_op.enriched.ahead_distance_of_side_change;
 }
 
 template <operation_type Operation>
@@ -183,6 +183,24 @@ struct is_better_collinear_target<operation_intersection>
 };
 
 template <operation_type TargetOperation, typename Turns>
+bool is_continue_target(Turns const& turns, turn_operation_id const& toi, std::true_type)
+{
+    auto const order = turns[toi.turn_index].continuation;
+    return order == continuation_order::separate
+        || toi.operation_index == (order == continuation_order::second ? 1 : 0);
+}
+
+template <operation_type TargetOperation, typename Turns>
+bool is_continue_target(Turns const& turns, turn_operation_id const& toi, std::false_type)
+{
+    auto const& turn = turns[toi.turn_index];
+    auto const& op = turn.operations[toi.operation_index];
+    turn_operation_id const other_toi{toi.turn_index, 1 - toi.operation_index};
+    auto const& other_op = turn.operations[other_toi.operation_index];
+    return is_better_collinear_target<TargetOperation>::apply(op, other_op, toi, other_toi, turns);
+}
+
+template <operation_type TargetOperation, typename Turns>
 bool is_target_operation(Turns const& turns, turn_operation_id const& toi)
 {
     auto const& turn = turns[toi.turn_index];
@@ -201,10 +219,7 @@ bool is_target_operation(Turns const& turns, turn_operation_id const& toi)
         return false;
     }
 
-    turn_operation_id const other_toi{toi.turn_index, 1 - toi.operation_index};
-    auto const& other_op = turn.operations[other_toi.operation_index];
-    return is_better_collinear_target<TargetOperation>
-        ::apply(op, other_op, toi, other_toi, turns);
+    return is_continue_target<TargetOperation>(turns, toi, typename Turns::value_type::orders_continuations{});
 }
 
 }} // namespace detail::overlay

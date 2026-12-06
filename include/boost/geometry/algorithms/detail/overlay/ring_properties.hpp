@@ -14,9 +14,14 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_RING_PROPERTIES_HPP
 
 
+#include <type_traits>
+#include <vector>
+
 #include <boost/geometry/algorithms/area.hpp>
+#include <boost/geometry/algorithms/detail/ring_identifier.hpp>
 #include <boost/geometry/algorithms/detail/point_on_border.hpp>
-#include <boost/geometry/algorithms/detail/within/implementation.hpp>
+#include <boost/geometry/algorithms/detail/overlay/ring_topology.hpp>
+#include <boost/geometry/strategies/detail/ring_topology.hpp>
 
 
 namespace boost { namespace geometry
@@ -26,6 +31,16 @@ namespace boost { namespace geometry
 #ifndef DOXYGEN_NO_DETAIL
 namespace detail { namespace overlay
 {
+
+template <typename Geometry, typename Strategy,
+          bool = strategies::detail::ring_topology_type<Strategy>::use_area>
+struct ring_measure_type : geometry::area_result<Geometry, Strategy> {};
+
+template <typename Geometry, typename Strategy>
+struct ring_measure_type<Geometry, Strategy, false>
+{
+    using type = typename strategies::detail::ring_topology_type<Strategy>::measure_type;
+};
 
 template <typename Point, typename AreaType>
 struct ring_properties
@@ -68,9 +83,52 @@ struct ring_properties
 
     inline area_type get_area() const
     {
+        // Reversal changes the orientation of the stored signed measure only;
+        // it neither recomputes coordinates nor decides whether a ring is degenerate.
         return reversed ? -area : area;
     }
 };
+
+template <typename OutputPoint, typename Point>
+struct ring_properties<OutputPoint, strategies::detail::topological_ring_tag<Point>>
+{
+    using point_type = Point;
+
+    bool valid = false;
+    // Selection's range_in_geometry may skip the actual first range vertex.
+    Point point;
+    // Parenting uses a surviving boundary sample, excluding canceled spikes.
+    Point boundary_point;
+    int direction = 0;
+    bool reversed = false;
+    bool discarded = false;
+    ring_identifier parent;
+    std::vector<ring_identifier> children;
+
+    ring_properties() = default;
+
+    template <typename RingOrBox, typename Strategy>
+    ring_properties(RingOrBox const& geometry, Strategy const& strategy)
+    {
+        auto const topology = strategy.ring_topology();
+        auto const result = ring_topology::calculate_point_order(geometry, boundary_point, topology);
+        valid = result.valid && ring_topology::first_boundary_point(
+            geometry, point, topology, geometry::tag_t<RingOrBox>());
+        direction = result.direction;
+    }
+
+    int effective_direction() const { return reversed ? -direction : direction; }
+};
+
+namespace ring_properties_detail
+{
+template <typename Properties>
+struct is_topological : std::false_type {};
+
+template <typename OutputPoint, typename Point>
+struct is_topological<ring_properties<OutputPoint, strategies::detail::topological_ring_tag<Point>>>
+    : std::true_type {};
+} // namespace ring_properties_detail
 
 }} // namespace detail::overlay
 #endif // DOXYGEN_NO_DETAIL

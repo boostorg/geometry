@@ -18,6 +18,7 @@
 #include <boost/geometry/algorithms/detail/overlay/get_ring.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
+#include <boost/geometry/algorithms/detail/turns/compare_turns.hpp>
 #include <boost/geometry/algorithms/num_segments.hpp>
 #include <boost/geometry/core/tag.hpp>
 
@@ -42,6 +43,7 @@ class clustered_difference_paths
     using turn_type = typename Turns::value_type;
     using point_type = typename turn_type::point_type;
     using side_strategy_type = decltype(std::declval<Strategy const&>().side());
+    using has_fraction = strategies::detail::stores_fraction<typename turn_type::segment_ratio_type>;
 
 public:
     clustered_difference_paths(Geometry1 const& geometry1, Geometry2 const& geometry2,
@@ -86,11 +88,14 @@ public:
         // source vertex as well can create a self-crossing detour.
         op0.enriched.travels_to_vertex_index = -1;
         op1.enriched.travels_to_vertex_index = -1;
-        m_compensated_clusters.insert(cluster_id);
-        auto const& target_turn = m_turns[op0.enriched.travels_to_ip_index];
-        if (target_turn.is_clustered())
+        if (has_fraction::value)
         {
-            m_compensated_clusters.insert(target_turn.cluster_id);
+            m_compensated_clusters.insert(cluster_id);
+            auto const& target_turn = m_turns[op0.enriched.travels_to_ip_index];
+            if (target_turn.is_clustered())
+            {
+                m_compensated_clusters.insert(target_turn.cluster_id);
+            }
         }
     }
 
@@ -99,7 +104,7 @@ public:
     {
         for (auto const cluster_id : m_compensated_clusters)
         {
-            colocate_on_source_vertex(clusters.at(cluster_id));
+            colocate_on_source_vertex(clusters.at(cluster_id), has_fraction{});
         }
     }
 
@@ -112,7 +117,9 @@ private:
             ring_identifier(0, seg_id.multi_index, seg_id.ring_index), geometry));
     }
 
-    void colocate_on_source_vertex(cluster_info const& cluster)
+    void colocate_on_source_vertex(cluster_info const&, std::false_type) {}
+
+    void colocate_on_source_vertex(cluster_info const& cluster, std::true_type)
     {
         if (cluster.turn_indices.empty())
         {
@@ -166,6 +173,27 @@ private:
     }
 
     template <typename Operation>
+    static bool usable_position(Operation const& op)
+    {
+        using ratio = typename Operation::segment_ratio_type;
+        return op.fraction.denominator() != typename ratio::int_type(0)
+            && (op.fraction.on_segment() || op.fraction.is_zero() || op.fraction.is_one());
+    }
+
+    template <typename Operation>
+    bool same_segment_without_wrap(Operation const& op, std::false_type) const
+    { return !op.enriched.wraps_same_segment; }
+
+    template <typename Operation>
+    bool same_segment_without_wrap(Operation const& op, std::true_type) const
+    {
+        auto const& target = m_turns[op.enriched.travels_to_ip_index];
+        for (auto const& next : target.operations)
+            if (next.seg_id == op.seg_id && op.fraction < next.fraction) return true;
+        return false;
+    }
+
+    template <typename Operation>
     bool is_straight_path(point_type const& from, point_type const& to,
         Operation const& op, side_strategy_type const& side_strategy) const
     {
@@ -175,50 +203,10 @@ private:
             return false;
         }
 
-        auto const& target = m_turns[op.enriched.travels_to_ip_index];
-        bool target_on_segment = false;
-        auto const segments = m_strategy.segments();
-        for (auto const& target_op : target.operations)
-        {
-            using ratio_type = typename std::decay<decltype(target_op.fraction)>::type;
-            typename ratio_type::int_type const zero(0);
-            if (ring_id_by_seg_id(op.seg_id) != ring_id_by_seg_id(target_op.seg_id)
-                || target_op.fraction.denominator() == zero
-                || (! target_op.fraction.on_segment()
-                    && ! target_op.fraction.is_zero() && ! target_op.fraction.is_one()))
-            {
-                continue;
-            }
-            point_type start, end;
-            geometry::copy_segment_points<Reverse1, Reverse2>(m_geometry1, m_geometry2,
-                target_op.seg_id, start, end);
-            target_on_segment = segments.same_turn_point(to, start)
-                || segments.same_turn_point(to, end)
-                || (segments.direction(start, end, to) <= 0
-                    && segments.direction(end, start, to) <= 0);
-            if (target_on_segment)
-            {
-                break;
-            }
-        }
-        if (! target_on_segment)
-        {
-            // A displaced intersection beyond its original finite segment
-            // cannot be the endpoint of a genuine straight continuation.
-            return false;
-        }
-
-        if (to_vertex == op.seg_id.segment_index)
-        {
-            for (auto const& target_op : target.operations)
-            {
-                if (target_op.seg_id == op.seg_id && op.fraction < target_op.fraction)
-                {
-                    // The target is ahead on the same segment, without vertices.
-                    return true;
-                }
-            }
-        }
+        using has_fraction = strategies::detail::stores_fraction<typename Operation::segment_ratio_type>;
+        if (!target_on_original_segment(op, to, has_fraction{})) return false;
+        if (to_vertex == op.seg_id.segment_index && same_segment_without_wrap(op, has_fraction{}))
+            return true;
 
         auto const segment_count = op.seg_id.source_index == 0
             ? path_segment_count(m_geometry1, op.seg_id)
@@ -229,6 +217,7 @@ private:
             vertex_count += segment_count;
         }
 
+        auto const segments = m_strategy.segments();
         point_type previous = from;
         for (signed_size_type offset = 1; offset <= vertex_count; ++offset)
         {
@@ -256,6 +245,38 @@ private:
             previous = point;
         }
         return true;
+    }
+
+    // An exact enriched link ends on its original segment. Stock turns can
+    // move during clustering and must still pass the finite-segment check.
+    template <typename Operation>
+    static bool target_on_original_segment(Operation const&, point_type const&, std::false_type)
+    { return true; }
+
+    template <typename Operation>
+    bool target_on_original_segment(Operation const& op, point_type const& to, std::true_type) const
+    {
+        auto const& target = m_turns[op.enriched.travels_to_ip_index];
+        auto const segments = m_strategy.segments();
+        for (auto const& target_op : target.operations)
+        {
+            if (ring_id_by_seg_id(op.seg_id) != ring_id_by_seg_id(target_op.seg_id)
+                || !usable_position(target_op))
+            {
+                continue;
+            }
+            point_type start, end;
+            geometry::copy_segment_points<Reverse1, Reverse2>(m_geometry1, m_geometry2,
+                target_op.seg_id, start, end);
+            if (segments.same_turn_point(to, start)
+                || segments.same_turn_point(to, end)
+                || (segments.direction(start, end, to) <= 0
+                    && segments.direction(end, start, to) <= 0))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     Geometry1 const& m_geometry1;

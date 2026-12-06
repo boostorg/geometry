@@ -80,10 +80,8 @@ struct intersection_segment_segment_point
             OutputIterator out,
             Strategy const& strategy)
     {
-        using point_type = typename strategies::relate::services::intersection_point_type
-            <Strategy, point_type_t<PointOut>>::type;
-        using intersection_return_type = typename strategies::relate::services::intersection_result_type
-            <Strategy, point_type>::type;
+        using point_type = typename strategies::relate::services::intersection_point_type<Strategy, point_type_t<PointOut>>::type;
+        using intersection_return_type = typename strategies::relate::services::intersection_result_type<Strategy, point_type>::type;
         using policy_type = policies::relate::segments_intersection_points
             <
                 intersection_return_type
@@ -93,15 +91,15 @@ struct intersection_segment_segment_point
         detail::segment_as_subrange<Segment1> sub_range1(segment1);
         detail::segment_as_subrange<Segment2> sub_range2(segment2);
 
-        auto const is = strategy.segments().contacts(
+        auto const result = strategy.segments().contacts(
             detail::make_oriented_edge<false>(sub_range1, segment1, 0),
             detail::make_oriented_edge<false>(sub_range2, segment2, 0),
             policy_type());
 
-        for (std::size_t i = 0; i < is.count; i++)
+        for (std::size_t i = 0; i < result.count; i++)
         {
             PointOut p;
-            strategy.convert_output(is.intersections[i], p);
+            geometry::detail::conversion::convert_output(result.intersections[i], p, strategy);
             *out++ = p;
         }
         return out;
@@ -122,7 +120,9 @@ struct intersection_linestring_linestring_point
             OutputIterator out,
             Strategy const& strategy)
     {
-        using turn_info = detail::overlay::turn_info<PointOut>;
+        using point = typename strategies::relate::services::intersection_point_type<Strategy, PointOut>::type;
+        using ratio = typename strategies::relate::services::segment_ratio_type<Strategy, point>::type;
+        using turn_info = detail::overlay::turn_info<point, ratio>;
         std::deque<turn_info> turns;
 
         geometry::get_intersection_points(linestring1, linestring2,
@@ -131,7 +131,7 @@ struct intersection_linestring_linestring_point
         for (auto const& turn : turns)
         {
             PointOut p;
-            geometry::convert(turn.point, p);
+            geometry::detail::conversion::convert_output(turn.point, p, strategy);
             *out++ = p;
         }
         return out;
@@ -307,12 +307,11 @@ struct intersection_of_linestring_with_areal
                 GeometryOut, linestring_tag, linestring_tag
             >;
 
-        using point_type = point_type_t<typename linear::type>;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <Strategy, point_type_t<typename linear::type>>::type;
 
-        using ratio_type = geometry::segment_ratio
-            <
-                coordinate_type_t<point_type>
-            >;
+        using ratio_type = typename strategies::relate::services::segment_ratio_type
+            <Strategy, point_type>::type;
 
         using turn_info = detail::overlay::turn_info
             <
@@ -361,7 +360,7 @@ struct intersection_of_linestring_with_areal
             if (follower::included(inside_value))
             {
                 typename linear::type copy;
-                geometry::convert(linestring, copy);
+                geometry::detail::conversion::convert_output(linestring, copy, strategy);
                 *linear::get(out)++ = copy;
             }
 
@@ -386,13 +385,16 @@ struct intersection_of_linestring_with_areal
 };
 
 
-template <typename Turns, typename OutputIterator>
+template <typename PointOut, typename Turns, typename OutputIterator, typename Strategy>
 inline OutputIterator intersection_output_turn_points(Turns const& turns,
-                                                      OutputIterator out)
+                                                      OutputIterator out,
+                                                      Strategy const& strategy)
 {
     for (auto const& turn : turns)
     {
-        *out++ = turn.point;
+        PointOut point;
+        geometry::detail::conversion::convert_output(turn.point, point, strategy);
+        *out++ = std::move(point);
     }
 
     return out;
@@ -412,10 +414,12 @@ struct intersection_areal_areal_point
                                        OutputIterator out,
                                        Strategy const& strategy)
     {
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <Strategy, PointOut>::type;
         using turn_info = detail::overlay::turn_info
             <
-                PointOut,
-                typename segment_ratio_type<PointOut>::type
+                point_type,
+                typename strategies::relate::services::segment_ratio_type<Strategy, point_type>::type
             >;
         std::vector<turn_info> turns;
 
@@ -426,7 +430,7 @@ struct intersection_areal_areal_point
                 false, false, detail::overlay::assign_null_policy
             >(geometry1, geometry2, strategy, turns, policy);
 
-        return intersection_output_turn_points(turns, out);
+        return intersection_output_turn_points<PointOut>(turns, out, strategy);
     }
 };
 
@@ -444,15 +448,18 @@ struct intersection_linear_areal_point
                                        OutputIterator out,
                                        Strategy const& strategy)
     {
-        using ratio_type = geometry::segment_ratio<geometry::coordinate_type_t<PointOut>>;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <Strategy, PointOut>::type;
+        using ratio_type = typename strategies::relate::services::segment_ratio_type
+            <Strategy, point_type>::type;
 
         using turn_info = detail::overlay::turn_info
             <
-                PointOut,
+                point_type,
                 ratio_type,
                 detail::overlay::turn_operation_linear
                     <
-                        PointOut,
+                        point_type,
                         ratio_type
                     >
             >;
@@ -479,7 +486,7 @@ struct intersection_linear_areal_point
                      strategy,
                      turns, interrupt_policy);
 
-        return intersection_output_turn_points(turns, out);
+        return intersection_output_turn_points<PointOut>(turns, out, strategy);
     }
 };
 

@@ -14,8 +14,9 @@
 #include <boost/geometry/core/static_assert.hpp>
 #include <boost/geometry/strategies/cartesian/exact/arithmetic.hpp>
 #include <boost/geometry/strategies/cartesian/exact/box_primitives.hpp>
-#include <boost/geometry/strategies/cartesian/exact/implicit_segment_intersection.hpp>
+#include <boost/geometry/strategies/cartesian/exact/geometry_conversion.hpp>
 #include <boost/geometry/strategies/cartesian/exact/relate_primitives.hpp>
+#include <boost/geometry/strategies/cartesian/exact/ring_topology_strategy.hpp>
 #include <boost/geometry/strategies/cartesian/exact/segment.hpp>
 #include <boost/geometry/strategies/cartesian/turn_in_ring_winding.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
@@ -141,6 +142,7 @@ public:
     auto segments() const { return implicit_segment_intersection<Types>(*m_context); }
 
     static auto segment_position() { return exact_cartesian::segment_position<coordinate>{}; }
+    static auto ring_topology() { return exact_cartesian::ring_topology<Types>{}; }
     static auto section() { return section_search<coordinate>{}; }
 
     template <typename Box>
@@ -178,6 +180,56 @@ public:
     static auto disjoint(Segment const&, Box const&, std::enable_if_t<util::is_segment<Segment>::value && util::is_box<Box>::value>* = nullptr)
     { return exact_segment_box_disjoint{}; }
 
+    auto output() const { return output_access<Types>(*m_context); }
+
+    template <typename Range>
+    static void reverse_output_range(Range& range)
+    { reverse_supported<geometry::closure<Range>::value == closed>(range); }
+
+    template <bool Reverse, typename Output, typename Source>
+    void set_output_edge(Output& output, Source const& source, signed_size_type index) const
+    {
+        output.pending = index < 0 ? original_edge{} : edge_support(source, index, Reverse);
+    }
+
+    template <bool Reverse, typename Range>
+    struct span_reader
+    {
+        bound_strategy const& strategy;
+        Range const& source;
+        decltype(boost::counting_range(signed_size_type{}, signed_size_type{})) vertices;
+
+        point read(signed_size_type index) const
+        {
+            return implicit_segment_detail::vertex<Types>(source,
+                source_geometry_detail::source_vertex_index(source, index, Reverse), has_supports<Range>{});
+        }
+
+        template <typename Output>
+        void set_edge(Output& output, signed_size_type index) const
+        {
+            strategy.template set_output_edge<Reverse>(output, source, index);
+        }
+    };
+
+    template <bool Reverse, bool Circular, typename Range>
+    auto segment_span(Range const& range) const
+    {
+        auto const& source = implicit_segment_detail::source_range(range);
+        signed_size_type const size = source_geometry_detail::range_size(source) + (Circular ? 1 : 0);
+        return span_reader<Reverse, std::decay_t<decltype(source)>>{
+            *this, source, boost::counting_range(signed_size_type(0), size)};
+    }
+
+private:
+    template <typename Range>
+    original_edge edge_support(Range const& range, std::size_t i, bool reverse) const
+    {
+        auto const& source = implicit_segment_detail::source_range(range);
+        return implicit_segment_detail::support(*m_context, source,
+            source_geometry_detail::source_edge_index(source, i, reverse),
+            has_supports<std::decay_t<decltype(source)>>{});
+    }
 };
 
 }} // namespace detail::exact_cartesian
@@ -190,6 +242,12 @@ namespace services
 
 template <typename Types>
 struct verify_turn_contacts<exact::bound_strategy<Types>> : std::false_type {};
+
+template <typename Types, typename Collection>
+struct overlay_output_type<exact::bound_strategy<Types>, Collection>
+{
+    using type = typename exact::output_access<Types>::template working_type<Collection>;
+};
 
 template <typename Types, typename Point>
 struct box_type<exact::bound_strategy<Types>, Point>

@@ -11,7 +11,7 @@
 
 #include <boost/range/value_type.hpp>
 
-#include <boost/geometry/algorithms/convert.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 #include <boost/geometry/core/config.hpp>
 #include <boost/geometry/core/static_assert.hpp>
 #include <boost/geometry/core/tag.hpp>
@@ -546,12 +546,12 @@ template
 >
 struct convert_to_output
 {
-    template <typename OutputIterator>
+    template <typename OutputIterator, typename Strategy>
     static OutputIterator apply(Geometry const& geometry,
-                                OutputIterator oit)
+                                OutputIterator oit, Strategy const& strategy)
     {
         SingleOut single_out;
-        geometry::convert(geometry, single_out);
+        geometry::detail::conversion::convert_output(geometry, single_out, strategy);
         *oit++ = single_out;
         return oit;
     }
@@ -564,14 +564,14 @@ template
 >
 struct convert_to_output<Geometry, SingleOut, true>
 {
-    template <typename OutputIterator>
+    template <typename OutputIterator, typename Strategy>
     static OutputIterator apply(Geometry const& geometry,
-                                OutputIterator oit)
+                                OutputIterator oit, Strategy const& strategy)
     {
         for (auto it = boost::begin(geometry); it != boost::end(geometry); ++it)
         {
             SingleOut single_out;
-            geometry::convert(*it, single_out);
+            geometry::detail::conversion::convert_output(*it, single_out, strategy);
             *oit++ = single_out;
         }
         return oit;

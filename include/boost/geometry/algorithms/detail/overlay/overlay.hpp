@@ -25,6 +25,7 @@
 #include <boost/range/value_type.hpp>
 
 #include <boost/geometry/algorithms/detail/overlay/graph/assign_side_counts.hpp>
+#include <boost/geometry/algorithms/detail/overlay/graph/compare_continuations.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/enrich_intersection_points.hpp>
 #include <boost/geometry/algorithms/detail/overlay/enrichment_info.hpp>
@@ -172,7 +173,7 @@ inline OutputIterator return_if_one_input_is_empty(Geometry1 const& geometry1,
     using properties = ring_properties
         <
             geometry::point_type_t<ring_type>,
-            typename geometry::area_result<ring_type, Strategy>::type
+            typename ring_measure_type<ring_type, Strategy>::type
         >;
 
 // Silence warning C4127: conditional expression is constant
@@ -214,12 +215,14 @@ template
 >
 struct overlay
 {
-    template <typename OutputIterator, typename Strategy, typename Visitor>
+    template <typename OutputIterator, typename Strategy, typename Visitor,
+              typename MutualTurnPolicy = detail::get_turns::no_interrupt_policy>
     static inline OutputIterator apply(
                 Geometry1 const& geometry1, Geometry2 const& geometry2,
                 OutputIterator out,
                 Strategy const& strategy,
-                Visitor& visitor)
+                Visitor& visitor,
+                MutualTurnPolicy mutual_policy = {})
     {
         bool const is_empty1 = geometry::is_empty(geometry1);
         bool const is_empty2 = geometry::is_empty(geometry2);
@@ -239,10 +242,16 @@ struct overlay
 
         using point_type = typename strategies::relate::services::intersection_point_type
             <Strategy, geometry::point_type_t<GeometryOut>>::type;
+        using order_continuations = std::integral_constant<bool,
+            std::is_same<areal_verify_policy<Strategy>, policy_verified_contacts>::value
+            && (OverlayType == overlay_union || OverlayType == overlay_intersection
+                || OverlayType == overlay_difference)>;
         using turn_info = detail::overlay::traversal_turn_info
         <
             point_type,
-            typename strategies::relate::services::segment_ratio_type<Strategy, point_type>::type
+            typename strategies::relate::services::segment_ratio_type<Strategy, point_type>::type,
+            geometry::coordinate_type_t<point_type>,
+            order_continuations::value
         >;
         using turn_container_type = std::deque<turn_info>;
 
@@ -258,29 +267,29 @@ struct overlay
 
         turn_container_type turns;
 
-        detail::get_turns::no_interrupt_policy policy;
         geometry::get_turns
             <
                 Reverse1, Reverse2,
                 assign_policy_only_start_turns
-            >(geometry1, geometry2, strategy, turns, policy);
+            >(geometry1, geometry2, strategy, turns, mutual_policy);
 
         visitor.visit_turns(1, turns);
 
 #if ! defined(BOOST_GEOMETRY_NO_SELF_TURNS)
-        if (! turns.empty() || OverlayType == overlay_dissolve)
+        if (! turns.empty() || OverlayType == overlay_dissolve || OverlayType == overlay_difference)
         {
-            // Calculate self turns if the output contains turns already,
-            // and if necessary (e.g.: multi-geometry, polygon with interior rings)
+            // Touching subtractor components can enclose an island without
+            // any turns on the minuend boundary.
+            detail::get_turns::no_interrupt_policy self_policy;
             if (needs_self_turns<Geometry1>::apply(geometry1))
             {
                 self_get_turn_points::self_turns<Reverse1, assign_policy_only_start_turns>(geometry1,
-                    strategy, turns, policy, 0);
+                    strategy, turns, self_policy, 0);
             }
             if (needs_self_turns<Geometry2>::apply(geometry2))
             {
                 self_get_turn_points::self_turns<Reverse2, assign_policy_only_start_turns>(geometry2,
-                    strategy, turns, policy, 1);
+                    strategy, turns, self_policy, 1);
             }
         }
 #endif
@@ -299,7 +308,7 @@ struct overlay
 
         visitor.visit_turns(2, turns);
 
-        detail::overlay::colocate_clusters(clusters, turns);
+        detail::overlay::colocate_clusters(clusters, turns, typename Strategy::colocate_turns{});
 
         // AssignCounts should be called:
         // * after "colocate_clusters"
@@ -314,7 +323,8 @@ struct overlay
                 Reverse1, Reverse2, OverlayType
             >(geometry1, geometry2, turns, clusters, strategy, visitor);
 
-        get_properties_ahead<Reverse1, Reverse2>(turns, clusters, geometry1, geometry2, strategy);
+        prepare_continuations<Reverse1, Reverse2, OverlayType>(
+            turns, clusters, geometry1, geometry2, strategy, order_continuations{});
 
         // Traverse through intersection/turn points and create rings of them.
         // These rings are always in clockwise order.
@@ -339,7 +349,7 @@ struct overlay
         using properties = ring_properties
             <
                 point_type,
-                typename geometry::area_result<ring_type, Strategy>::type
+                typename ring_measure_type<ring_type, Strategy>::type
             >;
 
         // Select all rings which are NOT touched by any intersection point

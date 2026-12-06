@@ -19,6 +19,7 @@
 #include <boost/geometry/algorithms/detail/tupled_output.hpp>
 #include <boost/geometry/geometries/adapted/boost_variant.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/overlay/working_output.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
 #include <boost/geometry/util/range.hpp>
@@ -151,10 +152,8 @@ struct intersection
                              GeometryOut & geometry_out,
                              Strategy const& strategy)
     {
-        return resolve_collection::intersection
-            <
-                Geometry1, Geometry2, GeometryOut
-            >::apply(geometry1, geometry2, geometry_out, strategy);
+        return detail::overlay::apply_set_operation<resolve_collection::intersection>(
+            geometry1, geometry2, geometry_out, strategy);
     }
 };
 
@@ -195,10 +194,7 @@ struct intersection<default_strategy, false>
                              GeometryOut & geometry_out,
                              default_strategy)
     {
-        using strategy_type = typename strategies::relate::services::default_strategy
-            <
-                Geometry1, Geometry2
-            >::type;
+        using strategy_type = typename strategies::relate::services::default_strategy<Geometry1, Geometry2>::type;
 
         return intersection
             <

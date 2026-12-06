@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <boost/core/lightweight_test.hpp>
+#include <boost/geometry/algorithms/detail/overlay/get_clusters.hpp>
 #include <boost/geometry/geometries/point_xy.hpp>
 #include <boost/geometry/strategies/cartesian/exact/coordinate_comparison.hpp>
 #include <boost/geometry/strategies/cartesian/exact/forward_error.hpp>
@@ -18,6 +19,7 @@
 #include <boost/geometry/strategies/cartesian/exact/orientation.hpp>
 #include <boost/geometry/strategies/cartesian/exact/predicate_dispatch.hpp>
 #include <boost/geometry/strategies/cartesian/exact/segment.hpp>
+#include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 #include <boost/multiprecision/cpp_int.hpp>
 #include <boost/geometry/util/detail/semi_static_error.hpp>
 #include <boost/geometry/views/detail/oriented_edge.hpp>
@@ -132,6 +134,32 @@ void segment_contacts()
     BOOST_TEST(exact::static_equal_points(overlap.intersections[1], point(1, 0)));
     BOOST_TEST_EQ(intersect(a, e).intersection_points.count, 0u);
 
+    struct turn
+    {
+        using point_type = types::point_type;
+        point_type point;
+        bool discarded = false;
+
+        explicit turn(point_type value, bool skip = false) : point(value), discarded(skip) {}
+    };
+    point const rounded(1.0 / 3, 1.0 / 3);
+    auto const rounded_ref = types::point_type::borrow(rounded);
+    types::point_type retained_point;
+    {
+        std::vector<turn> turns;
+        turns.push_back(turn(intersect(a, b).intersection_points.intersections[0]));
+        turns.push_back(turn(rounded_ref));
+        turns.push_back(turn(intersect(b, a).intersection_points.intersections[0]));
+        turns.push_back(turn(rounded_ref, true));
+        namespace overlay = bg::detail::overlay;
+        std::map<bg::signed_size_type, overlay::cluster_info> clusters;
+        overlay::get_clusters(turns, clusters, exact::bound_strategy<types>(context).clustering());
+        BOOST_TEST_EQ(clusters.size(), 1u);
+        BOOST_TEST_EQ(clusters.at(1).turn_indices.size(), 2u);
+        BOOST_TEST(clusters.at(1).turn_indices.count(0) && clusters.at(1).turn_indices.count(2));
+        retained_point = turns[0].point;
+    }
+    BOOST_TEST(exact::static_equal_points(retained_point, crossing.intersections[0]));
 }
 
 void implicit_orientation()

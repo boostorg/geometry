@@ -284,6 +284,11 @@ inline void update_ring_selection(Geometry1 const& geometry1,
 
     for (auto const& pair : all_ring_properties)
     {
+        if (ring_properties_detail::is_topological<typename RingPropertyMap::mapped_type>::value
+            && !pair.second.valid)
+        {
+            continue;
+        }
         ring_identifier const& id = pair.first;
 
         ring_turn_info info;

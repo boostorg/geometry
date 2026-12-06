@@ -17,10 +17,11 @@
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_operation_id.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/node_util.hpp>
+#include <boost/geometry/algorithms/detail/overlay/graph/compare_continuations.hpp>
 #include <boost/geometry/algorithms/detail/overlay/graph/select_toi_by_incoming.hpp>
 
 #if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
-#include <boost/geometry/io/wkt/wkt.hpp>
+#include <boost/geometry/algorithms/detail/overlay/debug_turn_info.hpp>
 #endif
 
 namespace boost { namespace geometry
@@ -54,6 +55,7 @@ struct edge_selector
 private:
     static constexpr operation_type target_operation = operation_from_overlay<OverlayType>::value;
     using point_type = typename Turns::value_type::point_type;
+    using event_order = typename Turns::value_type::orders_continuations;
     using edge_type = edge_and_side<point_type>;
     using edges_type = std::vector<edge_type>;
 
@@ -79,7 +81,7 @@ private:
     // p1 is the point before the current turn.
     // p2 is the current turn.
     // So (p1, p2) together define the direction of the segment.
-    bool select_collinear_target_edge(edge_type const& a, edge_type const& b) const
+    bool select_collinear_target_edge(edge_type const& a, edge_type const& b, std::false_type) const
     {
         auto const& turn_a = m_turns[a.toi.turn_index];
         auto const& turn_b = m_turns[b.toi.turn_index];
@@ -118,13 +120,42 @@ private:
         return true;
     }
 
+    bool select_collinear_target_edge(edge_type const& a, edge_type const& b, std::true_type) const
+    {
+        auto const order = compare_continuations<target_operation, Reverse1, Reverse2>(
+            m_geometry1, m_geometry2, m_turns, m_intersection_strategy, a.toi, b.toi);
+        return order == continuation_order::separate
+            ? select_collinear_target_edge(a, b, std::false_type{})
+            : order == continuation_order::first;
+    }
+
+    template <typename Operation>
+    turn_operation_id select_same_rank(edges_type& edges, Operation const& a, Operation const& b,
+                                       point_type const&, point_type const&, std::false_type) const
+    {
+        bool const better = is_better_collinear_for_union(a, b, edges.front().toi, edges.back().toi);
+        return better ? edges.front().toi : edges.back().toi;
+    }
+
+    template <typename Operation>
+    turn_operation_id select_same_rank(edges_type& edges, Operation const&, Operation const&,
+                                       point_type const& p1, point_type const& p2, std::true_type) const
+    {
+        auto const order = compare_continuations<target_operation, Reverse1, Reverse2>(
+            m_geometry1, m_geometry2, m_turns, m_intersection_strategy, edges.front().toi, edges.back().toi);
+        if (order == continuation_order::separate) return select_by_side(edges, p1, p2);
+        return order == continuation_order::second ? edges.back().toi : edges.front().toi;
+    }
+
     void report(const char* caption, edges_type const& edges,
         point_type const& p1, point_type const& p2) const
     {
 #if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
-        std::cout << " *** Sorted edges " << caption
-        << " from " << geometry::wkt(p1) << " to " << geometry::wkt(p2)
-        << std::endl;
+        std::cout << " *** Sorted edges " << caption << " from ";
+        write_graph_wkt(std::cout, p1, m_intersection_strategy, event_order{}, point_tag{});
+        std::cout << " to ";
+        write_graph_wkt(std::cout, p2, m_intersection_strategy, event_order{}, point_tag{});
+        std::cout << std::endl;
         for (auto const& item : edges)
         {
             auto const& op = m_turns[item.toi.turn_index].operations[item.toi.operation_index];
@@ -179,7 +210,7 @@ private:
             auto selected = edges.begin();
             for (auto it = selected + 1; it != edges.end(); ++it)
             {
-                if (select_collinear_target_edge(*it, *selected))
+                if (select_collinear_target_edge(*it, *selected, event_order{}))
                 {
                     selected = it;
                 }
@@ -263,7 +294,7 @@ public:
             auto const& turn1 = m_turns[edges[1].toi.turn_index];
             auto const& op0 = turn0.operations[edges[0].toi.operation_index];
             auto const& op1 = turn1.operations[edges[1].toi.operation_index];
-            if (op0.operation == operation_continue
+            if (!event_order::value && op0.operation == operation_continue
                 && op1.operation == operation_continue
                 && op0.enriched.travels_to_ip_index == op1.enriched.travels_to_ip_index)
             {
@@ -286,9 +317,7 @@ public:
                     return result;
                 }
 
-                bool const better = is_better_collinear_for_union(
-                        op0, op1, edges.front().toi, edges.back().toi);
-                return better ? edges.front().toi : edges.back().toi;
+                return select_same_rank(edges, op0, op1, p1, p2, event_order{});
             }
         }
 

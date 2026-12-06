@@ -44,28 +44,40 @@ struct connection_key
     }
 };
 
-// Properties of a connection in a property map
-template <typename Point>
-struct connection_properties
+template <typename Point, bool HasFraction>
+struct connection_spike_data
 {
-    // Assigned at construction time
-    int position_code{0};
-    Point point{};
-    Point opposite_point{};
-    bool is_shifted{false};
+    connection_spike_data(Point const&, bool) {}
+};
+
+template <typename Point>
+struct connection_spike_data<Point, true>
+{
+    connection_spike_data(Point const& opposite, bool shifted)
+        : opposite_point(opposite), is_shifted(shifted)
+    {}
+
+    Point opposite_point;
+    bool is_shifted;
+};
+
+// Properties of a connection in a property map
+template <typename Point, bool HasFraction>
+struct connection_properties : connection_spike_data<Point, HasFraction>
+{
+    connection_properties(int code, Point const& p, Point const& opposite, bool shifted)
+        : connection_spike_data<Point, HasFraction>(opposite, shifted)
+        , position_code(code)
+        , point(p)
+    {}
+
+    int position_code;
+    Point point;
 
     // Assigned later
     std::size_t zone_count_left{0};
     std::size_t zone_count_right{0};
     std::size_t rank{0};
-};
-
-// Convenience structure to store connections in a vector
-template <typename Point>
-struct connection_item
-{
-    connection_key key{};
-    connection_properties<Point> properties{};
 };
 
 template <overlay_type OverlayType>
@@ -102,7 +114,9 @@ template
 struct clustered_count_handler
 {
     using point_type = typename Turns::value_type::point_type;
-    using connection_map_type = std::map<connection_key, connection_properties<point_type>>;
+    using has_fraction = strategies::detail::stores_fraction<typename Turns::value_type::segment_ratio_type>;
+    using connection_map_type = std::map<connection_key, connection_properties<point_type, has_fraction::value>>;
+    using connection_order = std::vector<typename connection_map_type::value_type*>;
 
     clustered_count_handler(Geometry1 const& m_geometry1, Geometry2 const& m_geometry2,
         Turns& m_turns, Clusters& clusters,
@@ -158,7 +172,7 @@ struct clustered_count_handler
                     auto const& point, int position_code, auto const& opposite_point, bool is_shifted)
         {
             connection_key const key{op.seg_id, conn};
-            connection_properties<point_type> properties{position_code, point, opposite_point, is_shifted};
+            typename connection_map_type::mapped_type properties{position_code, point, opposite_point, is_shifted};
             connection_map.insert({key, properties});
         };
 
@@ -187,12 +201,12 @@ struct clustered_count_handler
         }
     }
 
-    void sort(point_type const& point_turn, std::vector<connection_item<point_type>>& item_vector)
+    void sort(point_type const& point_turn, connection_order& item_vector)
     {
         auto compare_by_connection = [](auto const& left, auto const& right)
         {
             // Reversing it gives only one failure in ticket_9942 (difference)...
-            return left.key.connection > right.key.connection;
+            return left->first.connection > right->first.connection;
         };
 
         // Compare by side, then by connection.
@@ -200,65 +214,63 @@ struct clustered_count_handler
         // Outgoing (1) goes before incoming (0).
         auto compare_by_side = [&](auto const& left, auto const& right)
         {
-            int const side_left = m_side_strategy.apply(point_turn, right.properties.point, left.properties.point);
-            int const side_right = m_side_strategy.apply(point_turn, left.properties.point, right.properties.point);
-
-            if (side_right == side_left)
-            {
-                return compare_by_connection(left, right);
-            }
-            return side_left < side_right;
+            int const side_left = m_side_strategy.apply(point_turn, right->second.point, left->second.point);
+            // Exact orientation is antisymmetric, including a certified zero.
+            int const order = has_fraction::value
+                ? side_left - m_side_strategy.apply(point_turn, left->second.point, right->second.point)
+                : side_left;
+            return order == 0 ? compare_by_connection(left, right) : order < 0;
         };
 
         std::sort(item_vector.begin(), item_vector.end(),
             [&](auto const& left, auto const& right)
             {
-                if (left.properties.position_code == right.properties.position_code)
+                if (left->second.position_code == right->second.position_code)
                 {
-                    if (left.properties.position_code == 1 || left.properties.position_code == 3)
+                    if (left->second.position_code == 1 || left->second.position_code == 3)
                     {
                         // For collinear cases, side is be the same.
                         return compare_by_connection(left, right);
                     }
                     return compare_by_side(left, right);
                 }
-                return left.properties.position_code < right.properties.position_code;
+                return left->second.position_code < right->second.position_code;
             });
     }
 
     // Assign ranks, counter clockwise from the first incoming segment.
     void assign_ranks(point_type const& point_turn,
-        std::vector<connection_item<point_type>>& item_vector)
+        connection_order& item_vector)
     {
         std::size_t rank = 0;
-        item_vector.front().properties.rank = 0;
+        item_vector.front()->second.rank = 0;
         for (std::size_t i = 0; i + 1 < item_vector.size(); i++)
         {
             auto const& previous = item_vector[i];
             auto& item = item_vector[i + 1];
-            if (item.properties.position_code != previous.properties.position_code)
+            if (item->second.position_code != previous->second.position_code)
             {
-                item.properties.rank = ++rank;
+                item->second.rank = ++rank;
                 continue;
             }
 
-            if (item.properties.position_code == 1 || item.properties.position_code == 3)
+            if (item->second.position_code == 1 || item->second.position_code == 3)
             {
                 // Collinear cases always get the same rank.
-                item.properties.rank = rank;
+                item->second.rank = rank;
                 continue;
             }
 
             // If it is collinear, it gets the same rank.
             // In other cases the side should be 1 (left) because the connections
             // are sorted counter clockwise.
-            int const side = m_side_strategy.apply(point_turn, previous.properties.point,
-                item.properties.point);
-            item.properties.rank = side == 0 ? rank : ++rank;
+            int const side = m_side_strategy.apply(point_turn, previous->second.point,
+                item->second.point);
+            item->second.rank = side == 0 ? rank : ++rank;
         }
     }
 
-    auto get_zone_counts(std::vector<connection_item<point_type>> const& item_vector,
+    auto get_zone_counts(connection_order const& item_vector,
         std::size_t rank_size)
     {
         std::size_t const vector_size = item_vector.size();
@@ -278,14 +290,14 @@ struct clustered_count_handler
         for (std::size_t i = 0; i < item_vector.size(); i++)
         {
             auto const& item = item_vector[i];
-            if (item.key.connection != connection_type::incoming)
+            if (item->first.connection != connection_type::incoming)
             {
                 continue;
             }
 
             // Walk ahead, cyclic, to find the next item with the same seg_id.
             // The iteration is a defensive check.
-            std::size_t end_rank = item.properties.rank;
+            std::size_t end_rank = item->second.rank;
             for (std::size_t j = get_next_item(i), iteration = 0; ; j = get_next_item(j), iteration++)
             {
                 if (iteration > vector_size)
@@ -296,10 +308,10 @@ struct clustered_count_handler
                     return zone_counts;
                 }
                 auto const& next = item_vector[j];
-                end_rank = next.properties.rank;
+                end_rank = next->second.rank;
 
-                if (next.key.connection == connection_type::outgoing
-                    && is_corresponding_connection<OverlayType>::apply(item.key, next.key))
+                if (next->first.connection == connection_type::outgoing
+                    && is_corresponding_connection<OverlayType>::apply(item->first, next->first))
                 {
                     // Found the corresponding outgoing segment for this incoming segment.
                     break;
@@ -307,7 +319,7 @@ struct clustered_count_handler
             }
 
             // Assign the ring count to the zone_counts in the rank range.
-            for (std::size_t r = item.properties.rank; r != end_rank; r = get_next_zone(r))
+            for (std::size_t r = item->second.rank; r != end_rank; r = get_next_zone(r))
             {
                 zone_counts[r]++;
             }
@@ -316,7 +328,7 @@ struct clustered_count_handler
         return zone_counts;
     }
 
-    void assign_zone_counts(std::vector<connection_item<point_type>>& item_vector,
+    void assign_zone_counts(connection_order& item_vector,
         std::vector<std::size_t> const& zone_counts, std::size_t rank_size)
     {
         // The main goal is to get the number of polygons in the zone_counts.
@@ -324,17 +336,17 @@ struct clustered_count_handler
         for (auto& item : item_vector)
         {
             std::size_t const zone_right =
-                item.key.connection == connection_type::incoming
-                ? item.properties.rank
-                : (item.properties.rank + rank_size - 1) % rank_size;
+                item->first.connection == connection_type::incoming
+                ? item->second.rank
+                : (item->second.rank + rank_size - 1) % rank_size;
 
             std::size_t const zone_left =
-                item.key.connection == connection_type::incoming
-                ? (item.properties.rank + rank_size - 1) % rank_size
-                : item.properties.rank;
+                item->first.connection == connection_type::incoming
+                ? (item->second.rank + rank_size - 1) % rank_size
+                : item->second.rank;
 
-            item.properties.zone_count_left = zone_counts[zone_left];
-            item.properties.zone_count_right = zone_counts[zone_right];
+            item->second.zone_count_left = zone_counts[zone_left];
+            item->second.zone_count_right = zone_counts[zone_right];
         }
     }
 
@@ -351,19 +363,23 @@ struct clustered_count_handler
         return result;
     }
 
-    // Get the number of spikes in a cluster, and mark them as spikes.
-    void handle_spikes(cluster_info& cluster, std::vector<connection_item<point_type>>& item_vector)
+    // Equal ranks under exact predicates are collinear. An unshifted
+    // connection's opposite endpoint lies on the same supporting line.
+    static void handle_spikes(cluster_info&, connection_order&, std::false_type) {}
+
+    // Rounded turns can coalesce rays with a nonzero separation.
+    void handle_spikes(cluster_info& cluster, connection_order& item_vector, std::true_type)
     {
         for (std::size_t i = 0; i < item_vector.size(); i++)
         {
             auto const next_i = (i + 1) % item_vector.size();
-            if (item_vector[i].key.connection == item_vector[next_i].key.connection)
+            if (item_vector[i]->first.connection == item_vector[next_i]->first.connection)
             {
                 // The connection should be different
                 continue;
             }
-            auto& current = item_vector[i].properties;
-            auto& next = item_vector[next_i].properties;
+            auto& current = item_vector[i]->second;
+            auto& next = item_vector[next_i]->second;
             if (current.rank != next.rank
                 || current.zone_count_left != 1 || current.zone_count_right != 1
                 || next.zone_count_left != 1 || next.zone_count_right != 1)
@@ -424,48 +440,26 @@ struct clustered_count_handler
     // The sides in clusters are measured w.r.t. the turn point, which is the point of the first cluster.
     // This can differ.
     // It should be possible to fix it in another way.
-    void change_reversed_operations(signed_size_type const cluster_id, cluster_info const& cluster,
-            point_type const& point_turn, point_type const& point_origin)
+    void change_reversed_operations(signed_size_type const cluster_id, cluster_info const& cluster)
     {
-        std::set<std::size_t> reversed_indices;
-        for (std::size_t index : cluster.turn_indices)
-        {
-            auto const& turn = m_turns[index];
-            if (! turn.combination(operation_union, operation_intersection))
-            {
-                continue;
-            }
-            int const union_index = turn.operations[0].operation == operation_union ? 0 : 1;
-            auto const& op_u = turn.operations[union_index];
-            auto const& op_i = turn.operations[1 - union_index];
-            if (op_u.enriched.count_left > 0 && op_i.enriched.count_left == 0)
-            {
-                reversed_indices.insert(index);
-            }
-        }
-
-        if (reversed_indices.empty())
-        {
-            return;
-        }
-
-#if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
-        std::cout << " *** REVERSED OPERATIONS in cluster: " << cluster_id
-            << " cluster size: " << cluster.turn_indices.size()
-            << " reversed: " << reversed_indices.size()
-            << std::endl;
-#endif
         for (std::size_t index : cluster.turn_indices)
         {
             auto& turn = m_turns[index];
+            if (!turn.combination(operation_union, operation_intersection)) continue;
+
+            std::size_t const u = turn.operations[0].operation == operation_union ? 0 : 1;
             auto& op0 = turn.operations[0];
             auto& op1 = turn.operations[1];
-
-            bool const is_same_target = op0.enriched.travels_to_ip_index == op1.enriched.travels_to_ip_index;
-            if (is_same_target && reversed_indices.find(index) != reversed_indices.end()
+            if (op0.enriched.travels_to_ip_index == op1.enriched.travels_to_ip_index
+                && turn.operations[u].enriched.count_left > 0
+                && turn.operations[1 - u].enriched.count_left == 0
                 && (OverlayType != overlay_difference
                     || m_difference_paths.has_same_straight_path(turn, m_side_strategy)))
             {
+#if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
+                std::cout << " *** REVERSED OPERATIONS in cluster: " << cluster_id
+                    << " at turn " << index << std::endl;
+#endif
                 // Best choice: i/u are nearly collinear, so we can let them continue.
                 op0.operation = operation_continue;
                 op1.operation = operation_continue;
@@ -509,21 +503,19 @@ struct clustered_count_handler
         connection_map_type connection_map;
         get_connection_map(cluster, point_turn, connection_map, point_origin);
 
-        // Sort the items by position code, and if equal, by side.
-        // For this they are copied into a vector.
-        std::vector<connection_item<point_type>> item_vector;
-        for (auto const& key_value : connection_map)
+        // Preserve the map's order as the input to angular sorting, but
+        // update the connection properties in place.
+        connection_order item_vector;
+        item_vector.reserve(connection_map.size());
+        for (auto& entry : connection_map)
         {
-            connection_item<point_type> item;
-            item.key = key_value.first;
-            item.properties = key_value.second;
-            item_vector.push_back(std::move(item));
+            item_vector.push_back(&entry);
         }
 
         sort(point_turn, item_vector);
         assign_ranks(point_turn, item_vector);
 
-        auto const rank_size = item_vector.back().properties.rank + 1;
+        auto const rank_size = item_vector.back()->second.rank + 1;
         auto const zone_counts = get_zone_counts(item_vector, rank_size);
 
         assign_zone_counts(item_vector, zone_counts, rank_size);
@@ -531,13 +523,7 @@ struct clustered_count_handler
         cluster.open_count = get_open_count(zone_counts, rank_size);
         if (cluster.open_count == 0)
         {
-            handle_spikes(cluster, item_vector);
-        }
-
-        // Assign the updated properties back to the connection map
-        for (auto const& item : item_vector)
-        {
-            connection_map[item.key] = item.properties;
+            handle_spikes(cluster, item_vector, has_fraction{});
         }
 
         assign_turn_operations(cluster, connection_map);
@@ -546,7 +532,7 @@ struct clustered_count_handler
         if (OverlayType == overlay_buffer || OverlayType == overlay_intersection
             || OverlayType == overlay_difference)
         {
-            change_reversed_operations(cluster_id, cluster, point_turn, point_origin);
+            change_reversed_operations(cluster_id, cluster);
         }
 
 #if defined(BOOST_GEOMETRY_DEBUG_TRAVERSE_GRAPH)
@@ -554,12 +540,12 @@ struct clustered_count_handler
         std::cout << "Cluster " << cluster_id << " size: " << cluster.turn_indices.size() << std::endl;
         for (auto const& item : item_vector)
         {
-            std::cout << "  " << item.key.seg_id
-                << " " << (item.key.connection == connection_type::incoming ? " in" : "out")
-                << " " << item.properties.position_code
-                << " " << item.properties.rank
-                << " " << item.properties.zone_count_left
-                << " " << item.properties.zone_count_right
+            std::cout << "  " << item->first.seg_id
+                << " " << (item->first.connection == connection_type::incoming ? " in" : "out")
+                << " " << item->second.position_code
+                << " " << item->second.rank
+                << " " << item->second.zone_count_left
+                << " " << item->second.zone_count_right
                 << std::endl;
         }
 #endif

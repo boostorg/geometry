@@ -248,7 +248,7 @@ struct sym_difference_different_inputs_tupled_output
             <
                 Geometry2,
                 typename access2::type
-            >::apply(geometry2, access2::get(out));
+            >::apply(geometry2, access2::get(out), strategy);
 
         return out;
     }

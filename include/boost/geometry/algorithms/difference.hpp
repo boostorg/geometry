@@ -25,6 +25,7 @@
 #include <boost/geometry/core/tag_cast.hpp>
 #include <boost/geometry/geometries/adapted/boost_variant.hpp> // For backward compatibility
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/overlay/working_output.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
@@ -89,13 +90,13 @@ struct call_intersection_insert<Geometry1, Geometry2, SingleOut, OutTag, true>
     static inline OutputIterator apply(Geometry1 const& geometry1,
                                        Geometry2 const& ,
                                        OutputIterator out,
-                                       Strategy const& )
+                                       Strategy const& strategy)
     {
         return geometry::detail::convert_to_output
             <
                 Geometry1,
                 SingleOut
-            >::apply(geometry1, out);
+            >::apply(geometry1, out, strategy);
     }
 };
 
@@ -185,13 +186,13 @@ struct call_intersection_insert
     static inline OutputIterator apply(Geometry1 const& geometry1,
                                        Geometry2 const& ,
                                        OutputIterator out,
-                                       Strategy const& )
+                                       Strategy const& strategy)
     {
         base_t::access::get(out) = geometry::detail::convert_to_output
             <
                 Geometry1,
                 typename base_t::access::type
-            >::apply(geometry1, base_t::access::get(out));
+            >::apply(geometry1, base_t::access::get(out), strategy);
 
         return out;
     }
@@ -394,7 +395,7 @@ private:
         {
             using single_out_t = typename geometry::detail::output_geometry_value<MultiOut>::type;
             auto out_it = geometry::detail::output_geometry_back_inserter(out);
-            geometry::detail::convert_to_output<G1, single_out_t>::apply(g1, out_it);
+            geometry::detail::convert_to_output<G1, single_out_t>::apply(g1, out_it, strategy);
         }
 
         using box1_t = detail::gc_make_rtree_box_t<G1>;
@@ -520,10 +521,8 @@ struct difference
                              Collection & output_collection,
                              Strategy const& strategy)
     {
-        resolve_collection::difference
-            <
-                Geometry1, Geometry2, Collection
-            >::apply(geometry1, geometry2, output_collection, strategy);
+        detail::overlay::apply_set_operation<resolve_collection::difference>(
+            geometry1, geometry2, output_collection, strategy);
     }
 };
 
@@ -555,11 +554,7 @@ struct difference<default_strategy, false>
                              Collection & output_collection,
                              default_strategy)
     {
-        typedef typename strategies::relate::services::default_strategy
-            <
-                Geometry1,
-                Geometry2
-            >::type strategy_type;
+        using strategy_type = typename strategies::relate::services::default_strategy<Geometry1, Geometry2>::type;
 
         difference
             <

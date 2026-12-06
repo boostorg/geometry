@@ -131,7 +131,7 @@ struct get_turns
             InterruptPolicy& interrupt_policy,
             int source_index, bool skip_adjacent)
     {
-        using box_type = model::box<geometry::point_type_t<Geometry>>;
+        using box_type = typename strategies::relate::services::box_type<Strategy, geometry::point_type_t<Geometry>>::type;
 
         // sectionalize in two dimensions to detect
         // all potential spikes correctly

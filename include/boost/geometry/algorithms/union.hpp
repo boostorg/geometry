@@ -30,6 +30,7 @@
 #include <boost/geometry/geometries/adapted/boost_variant.hpp>
 #include <boost/geometry/geometries/concepts/check.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/overlay/working_output.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
@@ -232,7 +233,7 @@ struct union_insert_tupled_different
             <
                 Geometry2,
                 typename access2::type
-            >::apply(g2, access2::get(out));
+            >::apply(g2, access2::get(out), strategy);
 
         return out;
     }
@@ -663,10 +664,8 @@ struct union_
                              Collection & output_collection,
                              Strategy const& strategy)
     {
-        resolve_collection::union_
-            <
-                Geometry1, Geometry2, Collection
-            >::apply(geometry1, geometry2, output_collection, strategy);
+        detail::overlay::apply_set_operation<resolve_collection::union_>(
+            geometry1, geometry2, output_collection, strategy);
     }
 };
 
@@ -698,11 +697,7 @@ struct union_<default_strategy, false>
                              Collection & output_collection,
                              default_strategy)
     {
-        using strategy_type = typename strategies::relate::services::default_strategy
-            <
-                Geometry1,
-                Geometry2
-            >::type;
+        using strategy_type = typename strategies::relate::services::default_strategy<Geometry1, Geometry2>::type;
 
         union_
             <

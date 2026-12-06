@@ -15,7 +15,11 @@
 
 #include <algorithm>
 #include <map>
+#include <type_traits>
+#include <utility>
 #include <vector>
+
+#include <boost/type_traits/is_detected_exact.hpp>
 
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_ring.hpp>
@@ -49,7 +53,7 @@ template
     typename Clusters,
     typename Policy
 >
-inline void get_clusters(Turns& turns, Clusters& clusters, Policy const& policy)
+inline void get_clusters(Turns const& turns, Clusters& clusters, Policy const& policy, std::false_type)
 {
     using turn_type = typename boost::range_value<Turns>::type;
     using cluster_type = typename Clusters::mapped_type;
@@ -123,6 +127,58 @@ inline void get_clusters(Turns& turns, Clusters& clusters, Policy const& policy)
     {
         clusters[cluster_id++] = trace.cluster;
     }
+}
+
+template <typename Turns, typename Clusters, typename Policy>
+void get_clusters(Turns const& turns, Clusters& clusters, Policy const& policy, std::true_type)
+{
+    std::vector<std::size_t> indices;
+    std::size_t i = 0;
+    for (auto const& turn : turns)
+    {
+        if (!turn.discarded)
+        {
+            indices.push_back(i);
+        }
+        ++i;
+    }
+    auto const compare = [&](std::size_t a, std::size_t b)
+    {
+        return policy.compare(turns[a].point, turns[b].point);
+    };
+    std::sort(indices.begin(), indices.end(), [&](std::size_t a, std::size_t b)
+    {
+        return compare(a, b) < 0;
+    });
+
+    signed_size_type cluster_id = 1;
+    for (auto first = indices.begin(); first != indices.end(); )
+    {
+        auto last = first + 1;
+        while (last != indices.end() && compare(*first, *last) == 0)
+        {
+            ++last;
+        }
+        if (last - first > 1)
+        {
+            clusters[cluster_id++].turn_indices.insert(first, last);
+        }
+        first = last;
+    }
+}
+
+// An ordered policy must provide a strict weak ordering, with zero
+// identifying an equivalence class. The sweep policy need not do so.
+template <typename Policy, typename Point>
+using cluster_comparison = decltype(std::declval<Policy const&>().compare(
+    std::declval<Point const&>(), std::declval<Point const&>()));
+
+template <typename Turns, typename Clusters, typename Policy>
+void get_clusters(Turns const& turns, Clusters& clusters, Policy const& policy)
+{
+    using point = typename boost::range_value<Turns>::type::point_type;
+    using ordered = boost::is_detected_exact<int, cluster_comparison, Policy, point>;
+    get_clusters(turns, clusters, policy, std::integral_constant<bool, ordered::value>{});
 }
 
 }} // namespace detail::overlay

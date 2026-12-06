@@ -77,7 +77,7 @@ struct cluster_colocator<Point, CoordinateType, geometry::cartesian_tag, false>
 // and therefore the first point is taken for them as well.
 // Currently only necessary for one test case: issue_1211 (validation of sym difference)
 template <typename Clusters, typename Turns>
-inline void colocate_clusters(Clusters const& clusters, Turns& turns)
+inline void colocate_clusters(Clusters const& clusters, Turns& turns, std::true_type)
 {
     for (auto const& pair : clusters)
     {
@@ -91,6 +91,9 @@ inline void colocate_clusters(Clusters const& clusters, Turns& turns)
         cluster_colocator<point_t>::apply(turn_indices, turns);
     }
 }
+
+template <typename Clusters, typename Turns>
+inline void colocate_clusters(Clusters const&, Turns&, std::false_type) {}
 
 
 }} // namespace detail::overlay

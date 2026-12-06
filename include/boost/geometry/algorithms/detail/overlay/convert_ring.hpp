@@ -49,10 +49,10 @@ struct convert_ring<ring_tag>
     {
         if (! append)
         {
-            strategy.convert_output(source, destination);
+            geometry::detail::conversion::convert_output(source, destination, strategy);
             if (reverse)
             {
-                boost::reverse(destination);
+                strategy.reverse_output_range(destination);
             }
         }
     }
@@ -68,10 +68,10 @@ struct convert_ring<polygon_tag>
     {
         if (! append)
         {
-            strategy.convert_output(source, exterior_ring(destination));
+            geometry::detail::conversion::convert_output(source, exterior_ring(destination), strategy);
             if (reverse)
             {
-                boost::reverse(exterior_ring(destination));
+                strategy.reverse_output_range(exterior_ring(destination));
             }
         }
         else
@@ -89,10 +89,10 @@ struct convert_ring<polygon_tag>
                 // TODO: resize and .size() and .back() should not be called here
                 interior_rings(destination).resize(
                             interior_rings(destination).size() + 1);
-                strategy.convert_output(source, interior_rings(destination).back());
+                geometry::detail::conversion::convert_output(source, interior_rings(destination).back(), strategy);
                 if (reverse)
                 {
-                    boost::reverse(interior_rings(destination).back());
+                    strategy.reverse_output_range(interior_rings(destination).back());
                 }
             }
         }

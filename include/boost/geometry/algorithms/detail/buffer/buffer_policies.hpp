@@ -80,7 +80,8 @@ struct buffer_turn_info
             Point,
             SegmentRatio,
             buffer_turn_operation<Point, SegmentRatio>
-        >
+        >,
+      detail::overlay::continuation_selection<false>
 {
     using point_type = Point;
 

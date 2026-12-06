@@ -25,6 +25,7 @@
 #include <boost/geometry/algorithms/expand.hpp>
 #include <boost/geometry/algorithms/detail/covered_by/implementation.hpp>
 #include <boost/geometry/algorithms/detail/partition.hpp>
+#include <boost/geometry/algorithms/detail/overlay/ring_properties.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_ring.hpp>
 #include <boost/geometry/algorithms/detail/overlay/range_in_geometry.hpp>
 #include <boost/geometry/views/enumerate_view.hpp>
@@ -244,7 +245,7 @@ template
     typename RingMap,
     typename Strategy
 >
-inline void assign_parents(Geometry1 const& geometry1,
+inline void assign_parents_by_area(Geometry1 const& geometry1,
             Geometry2 const& geometry2,
             RingCollection const& collection,
             RingMap& ring_map,
@@ -408,6 +409,143 @@ inline void assign_parents(Geometry1 const& geometry1,
     }
 }
 
+
+template <overlay_type OverlayType, typename Geometry1, typename Geometry2,
+      typename Collection, typename RingMap, typename Topology>
+inline void assign_parents_by_containment(Geometry1 const& geometry1, Geometry2 const& geometry2,
+    Collection const& collection, RingMap& ring_map, Topology const& topology)
+{
+    if (ring_map.size() == 1)
+    {
+        auto& info = ring_map.begin()->second;
+        if (info.valid && info.effective_direction() > 0)
+        {
+            info.children.clear();
+            info.parent = ring_identifier();
+            return;
+        }
+    }
+    using properties = typename RingMap::mapped_type;
+    struct selected_ring
+    {
+        ring_identifier id;
+        properties* info;
+        ring_topology::selected_boundary<Topology, Geometry1, Geometry2, Collection> boundary;
+    };
+    std::vector<selected_ring> rings;
+    constexpr bool allow_certificate = OverlayType == overlay_union
+        || OverlayType == overlay_intersection || OverlayType == overlay_difference;
+    for (auto& pair : ring_map)
+    {
+        auto& info = pair.second;
+        info.children.clear();
+        info.parent = ring_identifier();
+        if (!info.valid || info.effective_direction() == 0) { info.discarded = true; continue; }
+        rings.push_back({pair.first, &info, ring_topology::make_selected_boundary(
+            pair.first, geometry1, geometry2, collection, allow_certificate, topology)});
+    }
+    // Coincident chains are not strict parents. Reduce their directed
+    // multiplicities before choosing containers, so parent links cannot cycle.
+    std::vector<std::size_t> group(rings.size());
+    for (std::size_t i = 0; i < rings.size(); ++i) group[i] = i;
+    auto find_representative = [&](std::size_t i) { while (group[i] != i) i = group[i]; return i; };
+    for (std::size_t i = 0; i < rings.size(); ++i)
+        for (std::size_t j = i + 1; j < rings.size(); ++j)
+            if (find_representative(i) != find_representative(j) && ring_topology::equals(
+                    rings[i].boundary, rings[j].boundary,
+                    rings[i].info->boundary_point, rings[j].info->boundary_point, topology))
+            {
+                group[find_representative(j)] = find_representative(i);
+            }
+    std::vector<std::ptrdiff_t> net(rings.size(), 0);
+    for (std::size_t i = 0; i < rings.size(); ++i) net[find_representative(i)] += rings[i].info->effective_direction();
+    std::vector<bool> kept(rings.size(), false);
+    for (std::size_t i = 0; i < rings.size(); ++i)
+    {
+        auto const parent = find_representative(i);
+        auto const direction = rings[i].info->effective_direction();
+        if (!kept[parent] && ((net[parent] > 0 && direction > 0) || (net[parent] < 0 && direction < 0)))
+            kept[parent] = true;
+        else rings[i].info->discarded = true;
+    }
+    constexpr bool check_orientation = OverlayType == overlay_buffer || OverlayType == overlay_dissolve;
+    for (std::size_t inner = 0; inner < rings.size(); ++inner)
+    {
+        auto& info = *rings[inner].info;
+        if (info.discarded || (!check_orientation && info.effective_direction() > 0)) continue;
+        auto const contains = [&](std::size_t container, std::size_t child)
+        {
+            auto const& candidate = *rings[container].info;
+            return !candidate.discarded
+                && (check_orientation || candidate.effective_direction() > 0)
+                && ring_topology::properly_contains(rings[container].boundary, rings[child].boundary,
+                    candidate.boundary_point, rings[child].info->boundary_point, topology);
+        };
+        auto parent = rings.size();
+        for (std::size_t candidate = 0; candidate < rings.size(); ++candidate)
+        {
+            if (candidate != inner && contains(candidate, inner)
+                && (parent == rings.size() || contains(parent, candidate)))
+                parent = candidate;
+        }
+        if (parent != rings.size()) info.parent = rings[parent].id;
+    }
+    for (auto& pair : ring_map)
+    {
+        auto& info = pair.second;
+        if (info.discarded) continue;
+        if (info.parent.source_index < 0)
+        {
+            continue;
+        }
+        auto& parent = ring_map.at(info.parent);
+        bool const positive = info.effective_direction() > 0;
+        bool const parent_positive = parent.effective_direction() > 0;
+        if (check_orientation && ((positive && parent_positive)
+            || (OverlayType == overlay_dissolve && !positive && !parent_positive)))
+        {
+            info.discarded = true;
+            continue;
+        }
+        if (!check_orientation || !positive) parent.children.push_back(pair.first);
+        else info.parent = ring_identifier();
+    }
+    if (check_orientation)
+    {
+        for (auto& pair : ring_map)
+        {
+            auto& info = pair.second;
+            if (!info.discarded && info.parent.source_index < 0 && info.effective_direction() < 0)
+                info.reversed = !info.reversed;
+        }
+    }
+}
+
+template <overlay_type OverlayType, typename Geometry1, typename Geometry2,
+          typename Collection, typename RingMap, typename Strategy>
+inline void assign_parents_dispatch(Geometry1 const& geometry1, Geometry2 const& geometry2,
+    Collection const& collection, RingMap& ring_map, Strategy const& strategy, std::false_type)
+{
+    assign_parents_by_area<OverlayType>(geometry1, geometry2, collection, ring_map, strategy);
+}
+
+template <overlay_type OverlayType, typename Geometry1, typename Geometry2,
+          typename Collection, typename RingMap, typename Strategy>
+inline void assign_parents_dispatch(Geometry1 const& geometry1, Geometry2 const& geometry2,
+    Collection const& collection, RingMap& ring_map, Strategy const& strategy, std::true_type)
+{
+    assign_parents_by_containment<OverlayType>(geometry1, geometry2, collection, ring_map,
+        strategy.ring_topology());
+}
+
+template <overlay_type OverlayType, typename Geometry1, typename Geometry2,
+          typename Collection, typename RingMap, typename Strategy>
+inline void assign_parents(Geometry1 const& geometry1, Geometry2 const& geometry2,
+    Collection const& collection, RingMap& ring_map, Strategy const& strategy)
+{
+    assign_parents_dispatch<OverlayType>(geometry1, geometry2, collection, ring_map, strategy,
+        ring_properties_detail::is_topological<typename RingMap::mapped_type>());
+}
 
 // Version for one geometry (called by buffer/dissolve)
 template
