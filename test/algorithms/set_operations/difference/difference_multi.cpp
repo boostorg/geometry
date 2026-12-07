@@ -174,12 +174,7 @@ void test_areal()
     TEST_DIFFERENCE(issue_888_34, 22, 0.2506824, 6, 0.0253798, 28); // a went wrong
     TEST_DIFFERENCE(issue_888_37, 15, 0.0451408, 65, 0.3014843, 80); // b went wrong
 
-    {
-        ut_settings settings;
-        settings.validity_false_negative_a = true;
-        settings.validity_false_negative_sym = true;
-        TEST_DIFFERENCE_WITH(0, 1, issue_888_53, 117, 0.2973268, 17, 0.0525798, 134);
-    }
+    TEST_DIFFERENCE(issue_888_53, 117, 0.2973268, 17, 0.0525798, 134);
 
     TEST_DIFFERENCE(issue_900, 0, 0.0, 2, 35, 2);
 

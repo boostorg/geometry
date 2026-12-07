@@ -360,6 +360,14 @@ void test_polygon_polygon()
     test_geometry<poly, poly>("POLYGON((0 0,0 10,10 10,10 0,0 0), (0 8, 8 5, 8 8, 0 8))",
                               "POLYGON((0 8,7 7, 7 6,0 8))",
                               "FF2F01212");
+
+    if (BOOST_GEOMETRY_CONDITION((std::is_floating_point<coord_t>::value)))
+    {
+        // Issue #1053
+        test_geometry<poly, poly>("POLYGON((0.3 0.3,0.5 0.75,0.6 0.4,0.3 0.3))",
+                                  "POLYGON((0.3 0.3,0.5 0.75,0.6 0.4,0.3 0.3))",
+                                  "2FFF1FFF2");
+    }
 }
 
 template <typename P>
@@ -388,6 +396,20 @@ void test_polygon_multi_polygon()
     test_geometry<poly, mpoly>("POLYGON((0 0,0 10,10 10,10 0,0 0))",
                                "MULTIPOLYGON(((0 0,0 10,10 10,10 0,0 0)),((0 0,0 -10,-10 -10,-10 0,0 0)))",
                                "2FFF1F212");
+
+    using coord_t = typename bg::coordinate_type<P>::type;
+    if (BOOST_GEOMETRY_CONDITION((std::is_floating_point<coord_t>::value)))
+    {
+        // Issue #588
+        test_geometry<mpoly, poly>("MULTIPOLYGON(((10 15,15 25,20 15,10 15)),((10 15,17 10,15.909090909090908 4.5454545454545459,15 5,5 0,7 10,0 15,10 15)),((23.695652173913043 4.3478260869565215,25 0,20 2.5,23.695652173913043 4.3478260869565215)))",
+                                   "POLYGON((5 0,7 10,0 15,10 15,15 25,20 15,30 15,22 10,25 0,15 5,5 0))",
+                                   "2FF11F212");
+
+        // Issue #1053
+        test_geometry<poly, mpoly>("POLYGON((0.3 0.3,0.5 0.75,0.6 0.4,0.3 0.3))",
+                                   "MULTIPOLYGON(((0.3 0.3,0.5 0.75,0.6 0.4,0.3 0.3)),((1.3 0.5,1.5 1.25,2.0 0.4,1.5 0.1,1.3 0.5)))",
+                                   "2FFF1F212");
+    }
 }
 
 template <typename P>
@@ -423,6 +445,15 @@ void test_multi_polygon_multi_polygon()
     test_geometry<mpoly, mpoly>("MULTIPOLYGON(((0 0,0 10,10 10,10 0,0 0)),((0 20,0 30,10 30,10 20,0 20)))",
                                 "MULTIPOLYGON(((5 5,5 6,6 6,6 5,5 5)))",
                                 "212FF1FF2");
+
+    using coord_t = typename bg::coordinate_type<P>::type;
+    if (BOOST_GEOMETRY_CONDITION((std::is_floating_point<coord_t>::value)))
+    {
+        // Issue #1053
+        test_geometry<mpoly, mpoly>("MULTIPOLYGON(((0 0,0 1,1 1,1 0,0 0),(0.1 0.1,0.9 0.1,0.9 0.9,0.1 0.9,0.1 0.1)),((0.3 0.3,0.5 0.75,0.6 0.4,0.3 0.3)),((1.3 0.5,1.5 1.25,2.0 0.4,1.5 0.1,1.3 0.5)))",
+                                    "MULTIPOLYGON(((0 0,0 1,1 1,1 0,0 0),(0.1 0.1,0.9 0.1,0.9 0.9,0.1 0.9,0.1 0.1)),((0.3 0.3,0.5 0.75,0.6 0.4,0.3 0.3)),((1.3 0.5,1.5 1.25,2.0 0.4,1.5 0.1,1.3 0.5)))",
+                                    "2FFF1FFF2");
+    }
 }
 
 template <typename P>

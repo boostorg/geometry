@@ -7,6 +7,7 @@
 
 // Contributed and/or modified by Menelaos Karavelas, on behalf of Oracle
 
+#include <cstdint>
 #include <iostream>
 
 #ifndef BOOST_TEST_MODULE
@@ -31,6 +32,12 @@ typedef bg::model::point<double,2,bg::cs::cartesian>  point_type;
 typedef bg::model::ring<point_type> ring_type; // ccw, closed
 typedef bg::model::polygon<point_type> polygon_type; // ccw, closed
 typedef bg::model::multi_polygon<polygon_type> multi_polygon_type;
+
+static std::string const issue_631_square = "POLYGON((0 0,0 100,100 100,100 0,0 0))";
+static std::string const issue_631_min =
+    "POLYGON((0 -2147483648,0 100,100 100,100 -2147483648,0 -2147483648))";
+static std::string const issue_631_max =
+    "POLYGON((0 0,0 2147483647,100 2147483647,100 0,0 0))";
 
 double const default_tolerance = 0.0001;
 
@@ -138,3 +145,16 @@ BOOST_AUTO_TEST_CASE( test_sym_difference_polygon_multipolygon )
          300);
 }
 
+
+BOOST_AUTO_TEST_CASE(issue_631_int64)
+{
+    // The 32-bit operation still overflows. Check the same coordinates with
+    // the wider coordinate type suggested in the issue.
+    using point = bg::model::point<std::int_least64_t, 2, bg::cs::cartesian>;
+    using polygon = bg::model::polygon<point>;
+    using tester = test_sym_difference_of_areal_geometries<polygon, polygon, polygon>;
+    auto const square = from_wkt<polygon>(issue_631_square);
+
+    tester::apply("issue_631_min", square, from_wkt<polygon>(issue_631_min), 1, 5, 214748364800.0);
+    tester::apply("issue_631_max", square, from_wkt<polygon>(issue_631_max), 1, 5, 214748354700.0);
+}
