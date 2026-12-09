@@ -12,7 +12,7 @@
 # Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 # http://www.boost.org/LICENSE_1_0.txt)
 ##############################################################################
-version: 2
+version: 2.1
 
 # Environment variables
 environment: &environment
@@ -548,7 +548,6 @@ ignore_master_develop: &ignore_master_develop
         - master
 
 workflows:
-  version: 2
   workflow:
     jobs:
 # all branches: level 0, bootstrap
