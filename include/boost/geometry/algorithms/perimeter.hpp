@@ -30,6 +30,8 @@
 #include <boost/geometry/algorithms/detail/visit.hpp>
 
 #include <boost/geometry/core/closure.hpp>
+#include <boost/geometry/core/cs.hpp>
+#include <boost/geometry/core/static_assert.hpp>
 #include <boost/geometry/core/tags.hpp>
 #include <boost/geometry/core/visit.hpp>
 
@@ -42,6 +44,8 @@
 #include <boost/geometry/strategies/length/cartesian.hpp>
 #include <boost/geometry/strategies/length/geographic.hpp>
 #include <boost/geometry/strategies/length/spherical.hpp>
+
+#include <boost/geometry/views/box_view.hpp>
 
 namespace boost { namespace geometry
 {
@@ -106,7 +110,26 @@ struct perimeter<MultiPolygon, multi_polygon_tag> : detail::multi_sum
 };
 
 
-// box,n-sphere: to be implemented
+template <typename Box>
+struct perimeter<Box, box_tag>
+{
+    using return_type = typename default_length_result<Box>::type;
+
+    template <typename Strategy>
+    static inline return_type apply(Box const& box, Strategy const& strategy)
+    {
+        // The edges of a non-cartesian box are not segments of the cs
+        BOOST_GEOMETRY_STATIC_ASSERT(
+            (std::is_same<cs_tag_t<Box>, cartesian_tag>::value),
+            "Not implemented for this coordinate system.",
+            cs_tag_t<Box>);
+
+        using view_type = box_view<Box>;
+        return detail::length::range_length<view_type, closed>::apply(view_type(box), strategy);
+    }
+};
+
+// n-sphere: to be implemented
 
 } // namespace dispatch
 #endif // DOXYGEN_NO_DISPATCH
