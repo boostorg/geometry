@@ -42,7 +42,8 @@ template
     typename Clusters,
     typename Pieces,
     typename DistanceStrategy,
-    typename UmbrellaStrategy
+    typename UmbrellaStrategy,
+    typename OutsideHole
 
 >
 class turn_in_piece_visitor
@@ -52,6 +53,7 @@ class turn_in_piece_visitor
     Pieces const& m_pieces; // to check for piece-type
     DistanceStrategy const& m_distance_strategy; // to check if point is on original or one_sided
     UmbrellaStrategy const& m_umbrella_strategy;
+    OutsideHole const& m_outside_hole;
 
     template <typename Operation, typename Piece>
     inline bool skip(Operation const& op, Piece const& piece) const
@@ -134,12 +136,14 @@ public:
 
     inline turn_in_piece_visitor(Turns& turns, Clusters const& clusters, Pieces const& pieces,
                                  DistanceStrategy const& distance_strategy,
-                                 UmbrellaStrategy const& umbrella_strategy)
+                                 UmbrellaStrategy const& umbrella_strategy,
+                                 OutsideHole const& outside_hole)
         : m_turns(turns)
         , m_clusters(clusters)
         , m_pieces(pieces)
         , m_distance_strategy(distance_strategy)
         , m_umbrella_strategy(umbrella_strategy)
+        , m_outside_hole(outside_hole)
     {}
 
     template <typename Turn, typename Piece>
@@ -185,26 +189,6 @@ public:
             return true;
         }
 
-        if (piece.type == geometry::strategy::buffer::buffered_point)
-        {
-            // Optimization for a buffer around points: if distance from center
-            // is not between min/max radius, it is either inside or outside,
-            // and more expensive checks are not necessary.
-            auto const d = geometry::comparable_distance(piece.m_center, turn.point,
-                                                         m_umbrella_strategy);
-
-            if (d < border.m_min_comparable_radius)
-            {
-                Turn& mutable_turn = m_turns[turn.turn_index];
-                mutable_turn.is_traversable = false;
-                return true;
-            }
-            if (d > border.m_max_comparable_radius)
-            {
-                return true;
-            }
-        }
-
         // Check if buffer is one-sided (at this point), because then a point
         // on the original border is not considered as within.
         bool const one_sided = has_zero_distance_at(turn.point);
@@ -235,7 +219,9 @@ public:
             return true;
         }
 
-        if (state.is_inside() && ! state.is_on_boundary())
+        // A piece filling a shrinking hole cannot cover turns outside that hole.
+        if (state.is_inside() && !state.is_on_boundary()
+            && !m_outside_hole(turn.point, piece.first_seg_id.multi_index))
         {
             Turn& mutable_turn = m_turns[turn.turn_index];
             mutable_turn.is_traversable = false;

@@ -187,9 +187,6 @@ struct buffered_piece_collection
 
         point_type m_label_point;
 
-        // For a point buffer
-        point_type m_center;
-
         piece()
             : type(strategy::buffer::piece_type_unknown)
             , index(-1)
@@ -403,12 +400,12 @@ struct buffered_piece_collection
                 if (pc.type != strategy::buffer::buffered_concave)
                 {
                     border.set_offsetted(ring, pc.first_seg_id.segment_index,
-                                       pc.beyond_last_segment_index);
+                                       pc.beyond_last_segment_index,
+                                       pc.type == geometry::strategy::buffer::buffered_point);
                 }
 
                 // Calculate envelopes for piece borders
-                border.get_properties_of_border(pc.type == geometry::strategy::buffer::buffered_point,
-                                                pc.m_center, m_strategy);
+                border.get_properties_of_border(m_strategy);
                 if (! pc.is_flat_end && ! pc.is_flat_start)
                 {
                     border.get_properties_of_offsetted_ring_part(m_strategy);
@@ -448,12 +445,23 @@ struct buffered_piece_collection
         // as long as they are removed before calculating turn indices.
         // It will also enhance performance a bit (no need to calculate point in original,
         // point in piece). Therefore we remove ii and xx as well.
+        bool const shrink_holes = m_has_deflated && !m_distance_strategy.negative();
         m_turns.erase(std::remove_if(m_turns.begin(), m_turns.end(),
-            [](auto const& turn)
+            [&](auto const& turn)
             {
                 bool const is_ix = turn.combination(overlay::operation_intersection, overlay::operation_blocked);
                 bool const is_ii = turn.both(overlay::operation_intersection);
-                return is_ix || is_ii || turn.blocked();
+                if (is_ix || is_ii || turn.blocked())
+                {
+                    return true;
+                }
+
+                auto const a = turn.operations[0].seg_id.multi_index;
+                auto const b = turn.operations[1].seg_id.multi_index;
+                // A shrinking hole cannot switch to another ring outside
+                // the original hole. Keep its self-turns to resolve collapse.
+                return shrink_holes && a != b
+                    && (outside_original_hole(turn.point, a) || outside_original_hole(turn.point, b));
             }),
             m_turns.end());
 
@@ -463,11 +471,17 @@ struct buffered_piece_collection
     inline void check_turn_in_pieces()
     {
         // Check if turns are inside pieces
+        bool const shrink_holes = m_has_deflated && !m_distance_strategy.negative();
+        auto const outside_hole = [&](auto const& point, signed_size_type index)
+        {
+            return shrink_holes && outside_original_hole(point, index);
+        };
         turn_in_piece_visitor
             <
                 geometry::cs_tag_t<point_type>,
-                turn_vector_type, cluster_type, piece_vector_type, DistanceStrategy, Strategy
-            > visitor(m_turns, m_clusters, m_pieces, m_distance_strategy, m_strategy);
+                turn_vector_type, cluster_type, piece_vector_type, DistanceStrategy, Strategy,
+                decltype(outside_hole)
+            > visitor(m_turns, m_clusters, m_pieces, m_distance_strategy, m_strategy, outside_hole);
 
         geometry::partition
             <
@@ -477,6 +491,14 @@ struct buffered_piece_collection
                         turn_overlaps_box<Strategy>(m_strategy),
                         piece_get_box<Strategy>(m_strategy),
                         piece_overlaps_box<Strategy>(m_strategy));
+    }
+
+    bool outside_original_hole(point_type const& point, signed_size_type ring_index) const
+    {
+        auto const& original = original_rings[ring_index];
+        return original.m_is_interior
+            && (detail::disjoint::disjoint_point_box(point, original.m_box, m_strategy)
+                || detail::within::point_in_geometry(point, original.m_ring, m_strategy) < 0);
     }
 
     inline void start_new_ring(bool deflate)
@@ -535,12 +557,6 @@ struct buffered_piece_collection
         {
             ring.back() = p;
         }
-    }
-
-    inline void set_piece_center(point_type const& center)
-    {
-        BOOST_GEOMETRY_ASSERT(! m_pieces.empty());
-        m_pieces.back().m_center = center;
     }
 
     inline bool finish_ring(strategy::buffer::result_code code)

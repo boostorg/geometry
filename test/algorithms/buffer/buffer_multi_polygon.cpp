@@ -440,6 +440,11 @@ void test_all()
     test_one<multi_polygon_type, polygon_type>("triangles424", triangles, join_miter, end_flat, 417.910, 4.24);
     test_one<multi_polygon_type, polygon_type>("triangles425", triangles, join_miter, end_flat, 418.918, 4.25);
     test_one<multi_polygon_type, polygon_type>("triangles426", triangles, join_miter, end_flat, 419.927, 4.26);
+    test_one<multi_polygon_type, polygon_type>("collapsed_hole_near_component",
+            "MULTIPOLYGON(((96 0,96 96,0 96,0 0,96 0),"
+            "(20 60,16 60,24 54,24 51,12 60,12 66,20 60)),"
+            "((-20 52,-19 52,-19 55,-20 55,-20 52)))",
+            bg::strategy::buffer::join_miter(5.0), end_flat, 1, 0, 14940.0, 12.0);
     test_one<multi_polygon_type, polygon_type>("zonethru_10", zonethru, join_miter, end_flat, 96.0000, 1.0);
 
     test_one<multi_polygon_type, polygon_type>("multi_simplex_05", simplex, join_round, end_flat, 23.7030, 0.5);
