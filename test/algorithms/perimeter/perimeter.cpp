@@ -41,6 +41,9 @@ void test_all()
     // Geometries with perimeter zero
     test_geometry<P>("POINT(0 0)", 0);
     test_geometry<bg::model::linestring<P> >("LINESTRING(0 0,3 4,4 3)", 0);
+
+    test_geometry<bg::model::box<P> >("BOX(1 1,8 4)", 20);
+    test_geometry<bg::model::box<P> >("BOX(0 0,0 0)", 0);
 }
 
 template <typename P>
