@@ -28,6 +28,12 @@
 
 #include <boost/geometry/io/wkt/read.hpp>
 
+static std::string const issue_656[2] =
+{
+    "MULTILINESTRING((0 0,1 0,1 1,2 0,3 0),(-1 -1,0 0,0 -1))",
+    "MULTIPOLYGON(((0 0,0 1,1 1,1 0,0 0),(0 0,0.2 0.1,0.1 0.2,0 0)))"
+};
+
 #define TEST_INTERSECTION(caseid, clips, points, area) \
     (test_one<Polygon, MultiPolygon, MultiPolygon>) \
     ( #caseid, caseid[0], caseid[1], clips, points, area)
@@ -468,6 +474,17 @@ void test_all()
 #endif
 
     test_point_output<P>();
+
+    if (BOOST_GEOMETRY_CONDITION((std::is_same<typename bg::coordinate_type<P>::type, double>::value)))
+    {
+        using linestring = bg::model::linestring<P>;
+        using multi_linestring = bg::model::multi_linestring<linestring>;
+        auto const lines = bg::from_wkt<multi_linestring>(issue_656[0]);
+        auto const polygons = bg::from_wkt<multi_polygon>(issue_656[1]);
+        ut_settings settings;
+        settings.test_point_count = true;
+        test_intersection<linestring, void>("issue_656", lines, polygons, 1, count_set(), 3, 2.0, settings);
+    }
 }
 
 
