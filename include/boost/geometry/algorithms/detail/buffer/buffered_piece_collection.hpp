@@ -497,7 +497,8 @@ struct buffered_piece_collection
     {
         auto const& original = original_rings[ring_index];
         return original.m_is_interior
-            && detail::within::point_in_geometry(point, original.m_ring, m_strategy) < 0;
+            && (detail::disjoint::disjoint_point_box(point, original.m_box, m_strategy)
+                || detail::within::point_in_geometry(point, original.m_ring, m_strategy) < 0);
     }
 
     inline void start_new_ring(bool deflate)
