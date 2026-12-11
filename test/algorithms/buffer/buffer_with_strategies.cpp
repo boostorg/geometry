@@ -133,9 +133,42 @@ void test_all()
         35.2257, 166);
 }
 
+struct observed_umbrella : bg::strategies::buffer::cartesian<>
+{
+    explicit observed_umbrella(bool& used) : m_used(used) {}
+
+    auto section() const
+    {
+        m_used = true;
+        return bg::strategies::buffer::cartesian<>::section();
+    }
+
+private:
+    bool& m_used;
+};
+
+void test_umbrella_forwarding()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point>;
+    polygon input;
+    bg::read_wkt(polygon_simplex, input);
+    bg::correct(input);
+
+    bool used = false;
+    bg::model::multi_polygon<polygon> output;
+    bg::buffer(input, output, bg::strategy::buffer::distance_symmetric<double>(1),
+               bg::strategy::buffer::side_straight{}, bg::strategy::buffer::join_miter{},
+               bg::strategy::buffer::end_round{}, bg::strategy::buffer::point_circle{},
+               observed_umbrella(used));
+    BOOST_CHECK(used);
+    BOOST_CHECK(!output.empty());
+}
+
 int test_main(int, char* [])
 {
     BoostGeometryWriteTestConfiguration();
+    test_umbrella_forwarding();
 
     test_all<true, bg::model::point<default_test_type, 2, bg::cs::cartesian> >();
 

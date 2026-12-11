@@ -126,8 +126,8 @@ struct ring_info_helper
         : real_area(0), abs_area(0)
     {}
 
-    inline ring_info_helper(ring_identifier i, AreaType const& a)
-        : id(i), real_area(a), abs_area(geometry::math::abs(a))
+    inline ring_info_helper(ring_identifier i, AreaType const& a, AreaType const& magnitude)
+        : id(i), real_area(a), abs_area(magnitude)
     {}
 };
 
@@ -200,6 +200,7 @@ struct assign_visitor
     template <typename Item>
     inline bool apply(Item const& outer, Item const& inner, bool first = true)
     {
+        auto const topology = m_strategy.ring_topology();
         if (first && outer.abs_area < inner.abs_area)
         {
             // Apply with reversed arguments
@@ -208,8 +209,8 @@ struct assign_visitor
         }
 
         if (m_check_for_orientation
-         || (math::larger(outer.real_area, 0)
-          && math::smaller(inner.real_area, 0)))
+         || (topology.parenting_direction(outer.real_area) > 0
+          && topology.parenting_direction(inner.real_area) < 0))
         {
             ring_info_type& inner_in_map = m_ring_map[inner.id];
 
@@ -273,12 +274,14 @@ inline void assign_parents(Geometry1 const& geometry1,
         // The index in the map is also the index in the vector.
         using helper = ring_info_helper<point_type, area_result_type>;
         std::vector<helper> vector(count_total);
+        auto const topology = strategy.ring_topology();
 
         for (auto const& enumerated : util::enumerate(ring_map))
         {
             auto const& ring_id = enumerated.value.first;
             auto const& info = enumerated.value.second;
-            vector[enumerated.index] = helper(ring_id, info.get_area());
+            auto const area = info.get_area();
+            vector[enumerated.index] = helper(ring_id, area, topology.magnitude(area));
             helper& item = vector[enumerated.index];
             switch(ring_id.source_index)
             {
@@ -299,7 +302,7 @@ inline void assign_parents(Geometry1 const& geometry1,
             // Expand envelope slightly
             expand_by_epsilon(item.envelope);
 
-            if (item.real_area > 0)
+            if (topology.area_sign(item.real_area) > 0)
             {
                 count_positive++;
                 index_positive = enumerated.index;
@@ -356,18 +359,19 @@ inline void assign_parents(Geometry1 const& geometry1,
 
     if (check_for_orientation)
     {
+        auto const topology = strategy.ring_topology();
         for (auto& pair : ring_map)
         {
             ring_info_type& info = pair.second;
-            if (geometry::math::equals(info.get_area(), 0))
+            if (topology.is_degenerate(info.get_area()))
             {
                 info.discarded = true;
             }
             else if (info.parent.source_index >= 0)
             {
                 ring_info_type const& parent = ring_map[info.parent];
-                bool const pos = math::larger(info.get_area(), 0);
-                bool const parent_pos = math::larger(parent.area, 0);
+                bool const pos = topology.parenting_direction(info.get_area()) > 0;
+                bool const parent_pos = topology.parenting_direction(parent.area) > 0;
 
                 bool const double_neg = is_dissolve && ! pos && ! parent_pos;
 
@@ -386,7 +390,7 @@ inline void assign_parents(Geometry1 const& geometry1,
                 }
             }
             else if (info.parent.source_index < 0
-                    && math::smaller(info.get_area(), 0))
+                    && topology.parenting_direction(info.get_area()) < 0)
             {
                 // Reverse negative ring without parent
                 info.reversed = true;

@@ -152,9 +152,11 @@ public :
 
         // Both left and right are located on the SAME segment.
 
-        if (! (left.subject->fraction == right.subject->fraction))
+        int const position = m_strategy.segments().compare_position(
+            left.subject->fraction, right.subject->fraction);
+        if (position != 0)
         {
-            return left.subject->fraction < right.subject->fraction;
+            return position < 0;
         }
 
         auto const& left_turn = m_turns[left.turn_index];

@@ -22,7 +22,7 @@
 #include <boost/core/ignore_unused.hpp>
 
 #include <boost/geometry/algorithms/centroid.hpp>
-#include <boost/geometry/algorithms/detail/expand_by_epsilon.hpp>
+#include <boost/geometry/util/expand_by_epsilon.hpp>
 #include <boost/geometry/algorithms/expand.hpp>
 
 #include <boost/geometry/index/detail/algorithms/bounds.hpp>

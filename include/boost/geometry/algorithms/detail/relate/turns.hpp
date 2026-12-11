@@ -63,14 +63,21 @@ struct get_turns
     >
     struct turn_info_type
     {
-        using ratio_type = typename segment_ratio_type<turn_point_type>::type;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <
+                Strategy, turn_point_type
+            >::type;
+        using ratio_type = typename strategies::relate::services::segment_ratio_type
+            <
+                Strategy, point_type
+            >::type;
         using type = overlay::turn_info
             <
-                turn_point_type,
+                point_type,
                 ratio_type,
                 typename detail::get_turns::turn_operation_type
                     <
-                        Geometry1, Geometry2, turn_point_type, ratio_type
+                        Geometry1, Geometry2, point_type, ratio_type
                     >::type
             >;
     };
@@ -237,21 +244,10 @@ struct less
     template <typename Turn>
     static inline bool use_fraction(Turn const& left, Turn const& right)
     {
-        using eq_pp_strategy_type = decltype(std::declval<Strategy>().relate(
-            detail::dummy_point(), detail::dummy_point()));
-
-        static LessOp less_op;
-
-        // NOTE: Assuming fraction is more permissive and faster than
-        //       comparison of points with strategy.
-        return geometry::math::equals(left.operations[OpId].fraction,
-                                      right.operations[OpId].fraction)
-                && eq_pp_strategy_type::apply(left.point, right.point)
-             ?
-             less_op(left, right)
-             :
-             (left.operations[OpId].fraction < right.operations[OpId].fraction)
-             ;
+        using segments = decltype(std::declval<Strategy const&>().segments());
+        int const order = segments::compare_position(left.operations[OpId].fraction,
+            right.operations[OpId].fraction, left.point, right.point);
+        return order == 0 ? LessOp()(left, right) : order < 0;
     }
 
     template <typename Turn>

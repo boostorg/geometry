@@ -31,7 +31,7 @@
 #include <boost/geometry/algorithms/detail/overlay/turn_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turns.hpp>
 #include <boost/geometry/algorithms/detail/overlay/do_reverse.hpp>
-#include <boost/geometry/algorithms/detail/overlay/segment_as_subrange.hpp>
+#include <boost/geometry/views/detail/segment_as_subrange.hpp>
 
 #include <boost/geometry/geometries/helper_geometry.hpp>
 
@@ -64,8 +64,10 @@ struct disjoint_segment
 
         detail::segment_as_subrange<Segment1> sub_range1(segment1);
         detail::segment_as_subrange<Segment2> sub_range2(segment2);
-        intersection_return_type is = strategy.relate().apply(sub_range1, sub_range2,
-                                                              intersection_policy());
+        auto const is = strategy.segments().contacts(
+            detail::make_oriented_edge<false>(sub_range1, segment1, 0),
+            detail::make_oriented_edge<false>(sub_range2, segment2, 0),
+            intersection_policy());
 
         return is.count == 0;
     }

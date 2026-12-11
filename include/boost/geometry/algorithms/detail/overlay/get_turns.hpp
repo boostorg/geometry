@@ -36,8 +36,8 @@
 #include <boost/geometry/algorithms/detail/partition.hpp>
 #include <boost/geometry/algorithms/detail/sections/range_by_section.hpp>
 #include <boost/geometry/algorithms/detail/sections/section_box_policies.hpp>
-#include <boost/geometry/algorithms/detail/sections/section_functions.hpp>
 #include <boost/geometry/algorithms/detail/sections/sectionalize.hpp>
+#include <boost/geometry/views/detail/oriented_edge.hpp>
 
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/core/coordinate_dimension.hpp>
@@ -264,8 +264,10 @@ public :
             return true;
         }
 
-        range1_view const view1(range_by_section(geometry1, sec1));
-        range2_view const view2(range_by_section(geometry2, sec2));
+        auto const& range1 = range_by_section(geometry1, sec1);
+        auto const& range2 = range_by_section(geometry2, sec2);
+        range1_view const view1(range1);
+        range2_view const view2(range2);
 
         range1_iterator begin_range_1 = boost::begin(view1);
         range1_iterator end_range_1 = boost::end(view1);
@@ -279,9 +281,10 @@ public :
         signed_size_type ndi1 = sec1.non_duplicate_index;
 
         range1_iterator prev1, it1, end1;
+        auto const& sections = strategy.section();
 
         get_start_point_iterator(sec1, view1, prev1, it1, end1,
-                    index1, ndi1, dir1, sec2.bounding_box);
+                    index1, ndi1, dir1, sec2.bounding_box, sections);
 
         // We need a circular iterator because it might run through the closing point.
         // One circle is actually enough but this one is just convenient.
@@ -292,7 +295,7 @@ public :
         // section 2:    [--------------]
         // section 1: |----|---|---|---|---|
         for (prev1 = it1++, next1++;
-            it1 != end1 && ! detail::section::exceeding<0>(dir1, *prev1, sec1.bounding_box, sec2.bounding_box);
+            it1 != end1 && ! sections.template preceding<0>(-dir1, *prev1, sec1.bounding_box, sec2.bounding_box);
             ++prev1, ++it1, ++index1, ++next1, ++ndi1)
         {
             unique_sub_range_from_section
@@ -310,12 +313,12 @@ public :
             range2_iterator prev2, it2, end2;
 
             get_start_point_iterator(sec2, view2, prev2, it2, end2,
-                        index2, ndi2, dir2, sec1.bounding_box);
+                        index2, ndi2, dir2, sec1.bounding_box, sections);
             circular2_iterator next2(begin_range_2, end_range_2, it2, true);
             next2++;
 
             for (prev2 = it2++, next2++;
-                it2 != end2 && ! detail::section::exceeding<0>(dir2, *prev2, sec2.bounding_box, sec1.bounding_box);
+                it2 != end2 && ! sections.template preceding<0>(-dir2, *prev2, sec2.bounding_box, sec1.bounding_box);
                 ++prev2, ++it2, ++index2, ++next2, ++ndi2)
             {
                 bool skip = false;
@@ -369,7 +372,8 @@ public :
 
                     std::size_t const size_before = boost::size(turns);
 
-                    TurnPolicy::apply(unique_sub_range1, unique_sub_range2,
+                    TurnPolicy::apply(make_oriented_edge<Reverse1>(unique_sub_range1, range1, index1),
+                                      make_oriented_edge<Reverse2>(unique_sub_range2, range2, index2),
                                       ti, strategy,
                                       std::back_inserter(turns));
 
@@ -397,14 +401,14 @@ private :
     // because of the logistics of "index" (the section-iterator automatically
     // skips to the begin-point, we loose the index or have to recalculate it)
     // So we mimic it here
-    template <typename Range, typename Section, typename Box>
+    template <typename Range, typename Section, typename Box, typename SectionStrategy>
     static inline void get_start_point_iterator(Section const& section,
             Range const& range,
             typename boost::range_iterator<Range const>::type& it,
             typename boost::range_iterator<Range const>::type& prev,
             typename boost::range_iterator<Range const>::type& end,
             signed_size_type& index, signed_size_type& ndi,
-            int dir, Box const& other_bounding_box)
+            int dir, Box const& other_bounding_box, SectionStrategy const& sections)
     {
         it = boost::begin(range) + section.begin_index;
         end = boost::begin(range) + section.end_index + 1;
@@ -412,7 +416,7 @@ private :
         // Mimic section-iterator:
         // Skip to point such that section interects other box
         prev = it++;
-        for(; it != end && detail::section::preceding<0>(dir, *it, section.bounding_box, other_bounding_box);
+        for(; it != end && sections.template preceding<0>(dir, *it, section.bounding_box, other_bounding_box);
             prev = it++, index++, ndi++)
         {}
         // Go back one step because we want to start completely preceding
@@ -655,6 +659,7 @@ struct get_turns_cs
 
             get_turns_with_box(seg_id, source_id2,
                     view_unique_sub_range,
+                    range, box,
                     box_points,
                     intersection_strategy,
                     turns,
@@ -674,7 +679,7 @@ private:
     >
     static inline void get_turns_with_box(segment_identifier const& seg_id, int source_id2,
             unique_sub_range_from_view_policy const& range_unique_sub_range,
-            box_array const& box,
+            Range const& range, Box const& box, box_array const& box_points,
             IntersectionStrategy const& intersection_strategy,
             // Output
             Turns& turns,
@@ -689,27 +694,28 @@ private:
         turn_info ti;
         ti.operations[0].seg_id = seg_id;
 
-        unique_sub_range_from_box_policy box_unique_sub_range(box);
+        unique_sub_range_from_box_policy box_unique_sub_range(box_points);
+        auto const edge = make_oriented_edge<ReverseRange>(range_unique_sub_range, range, seg_id.segment_index);
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 0);
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 0),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 1);
         box_unique_sub_range.next();
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 1),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 2);
         box_unique_sub_range.next();
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 2),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 
         ti.operations[1].seg_id = segment_identifier(source_id2, -1, -1, 3);
         box_unique_sub_range.next();
-        TurnPolicy::apply(range_unique_sub_range, box_unique_sub_range,
+        TurnPolicy::apply(edge, make_oriented_edge<ReverseBox>(box_unique_sub_range, box, 3),
                           ti, intersection_strategy,
                           std::back_inserter(turns));
 

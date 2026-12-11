@@ -36,6 +36,7 @@
 #include <boost/geometry/strategies/distance/detail.hpp>
 #include <boost/geometry/strategies/distance/services.hpp>
 
+#include <boost/geometry/strategies/detail/segment_topology.hpp>
 #include <boost/geometry/util/type_traits.hpp>
 
 
@@ -158,6 +159,11 @@ public:
                             > * = nullptr*/)
     {
         return strategy::intersection::cartesian_segments<CalculationType>();
+    }
+
+    auto segments() const
+    {
+        return strategies::detail::segment_topology<cartesian>(*this);
     }
 
     template <typename Geometry1, typename Geometry2>

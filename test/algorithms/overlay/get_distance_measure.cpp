@@ -9,7 +9,7 @@
 
 #include <geometry_test_common.hpp>
 
-#include <boost/geometry/algorithms/detail/overlay/get_distance_measure.hpp>
+#include <boost/geometry/strategies/detail/distance_measure.hpp>
 #include <boost/geometry/strategy/cartesian/side_robust.hpp>
 #include <boost/geometry/strategies/strategies.hpp>
 #include <boost/geometry/geometries/geometries.hpp>
@@ -29,7 +29,7 @@ void do_test(std::string const& case_id,
             Point, Point
         >::type strategy;
 
-    auto const dm = bg::detail::get_distance_measure(s1, s2, p, strategy);
+    auto const dm = strategy.segments().signed_distance(s1, s2, p);
     auto const dm_side = dm.measure < 0.0 ? -1 : dm.measure > 0.0 ? 1 : 0;
     auto const tr_side = strategy.side().apply(s1, s2, p);
     auto const rob_side = bg::strategy::side::side_robust<coor_t>::apply(s1, s2, p);

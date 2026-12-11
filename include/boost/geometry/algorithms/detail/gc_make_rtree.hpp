@@ -16,7 +16,6 @@
 #include <boost/range/end.hpp>
 #include <boost/range/size.hpp>
 
-#include <boost/geometry/algorithms/detail/expand_by_epsilon.hpp>
 #include <boost/geometry/algorithms/detail/visit.hpp>
 #include <boost/geometry/algorithms/envelope.hpp>
 #include <boost/geometry/index/rtree.hpp>
@@ -63,7 +62,7 @@ inline auto gc_make_rtree_iterators(GC& gc, Strategy const& strategy)
     visit_breadth_first_impl<true>::apply([&](auto const& g, auto iter)
     {
         box_t b = geometry::return_envelope<box_t>(g, strategy);
-        detail::expand_by_epsilon(b);
+        strategy.expand_search_envelope(b);
         values.emplace_back(b, iter);
         return true;
     }, gc);
@@ -100,7 +99,7 @@ inline auto gc_make_rtree_indexes(GCView const& gc, Strategy const& strategy)
         traits::iter_visit<GCView>::apply([&](auto const& g)
         {
             box_t b = geometry::return_envelope<box_t>(g, strategy);
-            detail::expand_by_epsilon(b);
+            strategy.expand_search_envelope(b);
             values.emplace_back(b, i);
         }, begin + i);
     }

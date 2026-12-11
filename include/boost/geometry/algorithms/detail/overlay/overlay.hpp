@@ -49,6 +49,7 @@
 #include <boost/geometry/algorithms/detail/overlay/do_reverse.hpp>
 
 #include <boost/geometry/util/condition.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
 
 
 namespace boost { namespace geometry
@@ -236,11 +237,12 @@ struct overlay
                 >(geometry1, geometry2, out, strategy);
         }
 
-        using point_type = geometry::point_type_t<GeometryOut>;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <Strategy, geometry::point_type_t<GeometryOut>>::type;
         using turn_info = detail::overlay::traversal_turn_info
         <
             point_type,
-            typename segment_ratio_type<point_type>::type
+            typename strategies::relate::services::segment_ratio_type<Strategy, point_type>::type
         >;
         using turn_container_type = std::deque<turn_info>;
 
@@ -286,7 +288,7 @@ struct overlay
         cluster_type clusters;
 
         // Handle colocations, gathering clusters and (below) their properties.
-        detail::overlay::handle_colocations(turns, clusters);
+        detail::overlay::handle_colocations(turns, clusters, strategy);
 
 
         detail::overlay::enrich_discard_turns<OverlayType>(

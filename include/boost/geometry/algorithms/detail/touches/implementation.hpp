@@ -21,6 +21,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_TOUCHES_IMPLEMENTATION_HPP
 
 
+
 #include <type_traits>
 
 #include <boost/geometry/algorithms/detail/for_each_range.hpp>
@@ -55,79 +56,12 @@ namespace detail { namespace touches
 
 // Box/Box
 
-template
-<
-    std::size_t Dimension,
-    std::size_t DimensionCount
->
-struct box_box_loop
-{
-    template <typename Box1, typename Box2>
-    static inline bool apply(Box1 const& b1, Box2 const& b2, bool & touch)
-    {
-        using coordinate_type1 = coordinate_type_t<Box1>;
-        using coordinate_type2 = coordinate_type_t<Box2>;
-
-        coordinate_type1 const& min1 = get<min_corner, Dimension>(b1);
-        coordinate_type1 const& max1 = get<max_corner, Dimension>(b1);
-        coordinate_type2 const& min2 = get<min_corner, Dimension>(b2);
-        coordinate_type2 const& max2 = get<max_corner, Dimension>(b2);
-
-        // TODO assert or exception?
-        //BOOST_GEOMETRY_ASSERT(min1 <= max1 && min2 <= max2);
-
-        if (max1 < min2 || max2 < min1)
-        {
-            return false;
-        }
-
-        if (max1 == min2 || max2 == min1)
-        {
-            touch = true;
-        }
-
-        return box_box_loop
-                <
-                    Dimension + 1,
-                    DimensionCount
-                >::apply(b1, b2, touch);
-    }
-};
-
-template
-<
-    std::size_t DimensionCount
->
-struct box_box_loop<DimensionCount, DimensionCount>
-{
-    template <typename Box1, typename Box2>
-    static inline bool apply(Box1 const& , Box2 const&, bool &)
-    {
-        return true;
-    }
-};
-
 struct box_box
 {
     template <typename Box1, typename Box2, typename Strategy>
-    static inline bool apply(Box1 const& b1, Box2 const& b2, Strategy const& /*strategy*/)
+    static inline bool apply(Box1 const& b1, Box2 const& b2, Strategy const& strategy)
     {
-        static_assert(std::is_same
-                        <
-                            geometry::coordinate_system_t<Box1>,
-                            geometry::coordinate_system_t<Box2>
-                        >::value,
-                        "Touches can only be evaluated for boxes of same coordinate system.");
-        assert_dimension_equal<Box1, Box2>();
-
-        bool touches = false;
-        bool ok = box_box_loop
-                    <
-                        0,
-                        dimension<Box1>::type::value
-                    >::apply(b1, b2, touches);
-
-        return ok && touches;
+        return strategy.box_topology().touches().apply(b1, b2);
     }
 };
 
