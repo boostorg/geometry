@@ -26,7 +26,9 @@
 #include <boost/geometry/geometries/adapted/boost_variant.hpp>
 #include <boost/geometry/geometries/concepts/check.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/exact_default_dispatch.hpp>
 #include <boost/geometry/strategies/detail.hpp>
+#include <boost/geometry/strategies/detail/operation_binding.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
 #include <boost/geometry/util/sequence.hpp>
 #include <boost/geometry/util/type_traits.hpp>
@@ -173,11 +175,11 @@ struct relate
                              ResultHandler & handler,
                              Strategy const& strategy)
     {
-        dispatch::relate
-            <
-                Geometry1,
-                Geometry2
-            >::apply(geometry1, geometry2, handler, strategy);
+        strategies::detail::with_operation_operands(strategy, geometry1, geometry2,
+            [&](auto const& a, auto const& b, auto const& bound)
+        {
+            dispatch::relate<Geometry1, Geometry2>::apply(a, b, handler, bound);
+        });
     }
 };
 
@@ -209,17 +211,9 @@ struct relate<default_strategy, false>
                              ResultHandler & handler,
                              default_strategy)
     {
-        typedef typename strategies::relate::services::default_strategy
-            <
-                Geometry1,
-                Geometry2
-            >::type strategy_type;
-
-        dispatch::relate
-            <
-                Geometry1,
-                Geometry2
-            >::apply(geometry1, geometry2, handler, strategy_type());
+        namespace exact = detail::cartesian_exact_default;
+        using strategy_type = exact::strategy_t<exact::relation<Geometry1, Geometry2>, Geometry1, Geometry2>;
+        relate<strategy_type>::apply(geometry1, geometry2, handler, strategy_type{});
     }
 };
 

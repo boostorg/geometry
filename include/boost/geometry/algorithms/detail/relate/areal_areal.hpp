@@ -14,6 +14,8 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_RELATE_AREAL_AREAL_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_RELATE_AREAL_AREAL_HPP
 
+#include <algorithm>
+
 #include <map>
 #include <memory>
 #include <set>
@@ -23,6 +25,7 @@
 
 #include <boost/geometry/util/condition.hpp>
 #include <boost/geometry/util/range.hpp>
+#include <boost/geometry/util/type_traits.hpp>
 
 #include <boost/geometry/algorithms/num_interior_rings.hpp>
 #include <boost/geometry/algorithms/detail/point_on_border.hpp>
@@ -238,7 +241,7 @@ struct areal_areal
         interrupt_policy_areal_areal<Result> interrupt_policy(geometry1, geometry2, result);
 
         turns::get_turns<Geometry1, Geometry2>::apply(turns, geometry1, geometry2, interrupt_policy, strategy);
-        if ( BOOST_GEOMETRY_CONDITION(result.interrupt) )
+        if (interrupt_policy.has_crossing() || BOOST_GEOMETRY_CONDITION(result.interrupt))
             return;
 
         no_turns_aa_pred<Geometry2, Result, Strategy, false>
@@ -264,7 +267,7 @@ struct areal_areal
         {
             // sort turns
             using less_t = turns::less<0, turns::less_op_areal_areal<0>, Strategy>;
-            std::sort(turns.begin(), turns.end(), less_t());
+            std::sort(turns.begin(), turns.end(), less_t(strategy).on_geometry(geometry1));
 
             /*if ( may_update<interior, exterior, '2'>(result)
               || may_update<boundary, exterior, '1'>(result)
@@ -273,7 +276,7 @@ struct areal_areal
             {
                 // analyse sorted turns
                 turns_analyser<turn_type, 0> analyser;
-                analyse_each_turn(result, analyser, turns.begin(), turns.end(), strategy);
+                analyse_each_turn(result, analyser, turns.begin(), turns.end(), geometry1, strategy);
 
                 if ( BOOST_GEOMETRY_CONDITION(result.interrupt) )
                     return;
@@ -304,7 +307,7 @@ struct areal_areal
         {
             // sort turns
             using less_t = turns::less<1, turns::less_op_areal_areal<1>, Strategy>;
-            std::sort(turns.begin(), turns.end(), less_t());
+            std::sort(turns.begin(), turns.end(), less_t(strategy).on_geometry(geometry2));
 
             /*if ( may_update<interior, exterior, '2', true>(result)
               || may_update<boundary, exterior, '1', true>(result)
@@ -313,7 +316,7 @@ struct areal_areal
             {
                 // analyse sorted turns
                 turns_analyser<turn_type, 1> analyser;
-                analyse_each_turn(result, analyser, turns.begin(), turns.end(), strategy);
+                analyse_each_turn(result, analyser, turns.begin(), turns.end(), geometry2, strategy);
 
                 if ( BOOST_GEOMETRY_CONDITION(result.interrupt) )
                     return;
@@ -349,15 +352,47 @@ struct areal_areal
                                      Geometry2 const& geometry2,
                                      Result & result)
             : m_result(result)
-            , m_geometry1(geometry1)
-            , m_geometry2(geometry2)
+            , m_single_boundaries(
+                (util::is_polygon<Geometry1>::value || util::is_ring<Geometry1>::value)
+                && (util::is_polygon<Geometry2>::value || util::is_ring<Geometry2>::value)
+                && geometry::num_interior_rings(geometry1) == 0
+                && geometry::num_interior_rings(geometry2) == 0)
         {}
+
+        bool has_crossing() const { return m_has_crossing; }
+
+        template <typename Strategy, typename P, typename Q>
+        auto before_segment_pair(Strategy const& strategy, P const& a, P const& b, Q const& c, Q const& d)
+            -> decltype(strategy.segment_overlap_has_length(a, b, c, d), get_turns::pair_action{})
+        {
+            using action = get_turns::pair_action;
+            m_witness_enabled = m_single_boundaries;
+            if (!m_has_crossing) return action::ordinary;
+            if (!strategy.segment_overlap_has_length(a, b, c, d)) return action::skip;
+            update<boundary, boundary, '1'>(m_result);
+            return action::stop;
+        }
 
         template <typename Range>
         inline bool apply(Range const& turns)
         {
             for (auto it = boost::begin(turns) ; it != boost::end(turns) ; ++it)
             {
+                if (m_witness_enabled && it->method == overlay::method_crosses)
+                {
+                    // The four open sectors give both interior/exterior labels.
+                    // Only boundary/boundary can still increase, to dimension 1.
+                    update<interior, interior, '2'>(m_result);
+                    update<interior, boundary, '1'>(m_result);
+                    update<interior, exterior, '2'>(m_result);
+                    update<boundary, interior, '1'>(m_result);
+                    update<boundary, boundary, '0'>(m_result);
+                    update<boundary, exterior, '1'>(m_result);
+                    update<exterior, interior, '2'>(m_result);
+                    update<exterior, boundary, '1'>(m_result);
+                    m_has_crossing = true;
+                    return m_result.interrupt || !may_update<boundary, boundary, '1'>(m_result);
+                }
                 per_turn<0>(*it);
                 per_turn<1>(*it);
             }
@@ -412,8 +447,9 @@ struct areal_areal
         }
 
         Result & m_result;
-        Geometry1 const& m_geometry1;
-        Geometry2 const& m_geometry2;
+        bool const m_single_boundaries;
+        bool m_has_crossing = false;
+        bool m_witness_enabled = false;
     };
 
     // This analyser should be used like Input or SinglePass Iterator
@@ -432,8 +468,8 @@ struct areal_areal
             : m_previous_turn_ptr(0)
         {}
 
-        template <typename Result, typename TurnIt, typename EqPPStrategy>
-        void apply(Result & result, TurnIt it, TurnIt last, EqPPStrategy const& strategy)
+        template <typename Result, typename TurnIt, typename Geometry, typename EqPPStrategy>
+        void apply(Result & result, TurnIt it, TurnIt last, Geometry const& geometry, EqPPStrategy const& strategy)
         {
             //BOOST_GEOMETRY_ASSERT( it != last );
 
@@ -452,7 +488,7 @@ struct areal_areal
 
             const bool first_in_range = m_seg_watcher.update(seg_id);
             if (m_previous_turn_ptr && (first_in_range
-                || !turn_on_the_same_ip<op_id>(*m_previous_turn_ptr, *it, strategy)))
+                || !turn_on_the_same_ip<op_id>(*m_previous_turn_ptr, *it, geometry, strategy)))
             {
                 apply(result);
             }
@@ -551,11 +587,13 @@ struct areal_areal
         typename Result,
         typename Analyser,
         typename TurnIt,
+        typename Geometry,
         typename EqPPStrategy
     >
     static inline void analyse_each_turn(Result & res,
                                          Analyser & analyser,
                                          TurnIt first, TurnIt last,
+                                         Geometry const& geometry,
                                          EqPPStrategy const& strategy)
     {
         if ( first == last )
@@ -563,7 +601,7 @@ struct areal_areal
 
         for ( TurnIt it = first ; it != last ; ++it )
         {
-            analyser.apply(res, it, last, strategy);
+            analyser.apply(res, it, last, geometry, strategy);
 
             if ( BOOST_GEOMETRY_CONDITION(res.interrupt) )
                 return;

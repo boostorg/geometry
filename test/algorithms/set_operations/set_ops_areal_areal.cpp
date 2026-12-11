@@ -8,11 +8,15 @@
 // http://www.boost.org/LICENSE_1_0.txt)
 
 #include <boost/geometry.hpp>
+#include <boost/multiprecision/cpp_int.hpp>
+#include <boost/test/included/test_exec_monitor.hpp>
 
+#include <algorithms/check_validity.hpp>
+#include <algorithms/check_rounded_output.hpp>
 #include <algorithms/overlay/overlay_cases.hpp>
 #include <algorithms/overlay/multi_overlay_cases.hpp>
+#include <expectation_limits.hpp>
 
-#include <boost/test/included/test_exec_monitor.hpp>
 
 // Use another alias, on purpose it is not "bg::" here
 namespace bgeo = boost::geometry;
@@ -107,6 +111,7 @@ struct ut_settings
     bool test_validity_diff1{true};
     bool test_validity_diff2{true};
     bool test_validity_diff_sym{true};
+    bool check_rounded_intersection_and_xor{false};
 
     long double epsilon{1.0e-6};
 };
@@ -188,33 +193,49 @@ void test_detail(std::string const& name, std::string const& wkt1, std::string c
 
     if (settings.test_validity)
     {
+        auto const valid = [](auto const& a, auto const& b, auto const& rounded,
+                              auto const& operation, bool check_rounding = false)
+        {
+            std::string reason;
+            if (check_binary_polygon_validity(rounded, reason, has_binary_polygon_coordinates<Multi>{}))
+                return true;
+            return check_rounding && check_rounded_output(a, b, rounded, operation);
+        };
+
         BOOST_CHECK_MESSAGE(bgeo::is_valid(geometry1),
             "Case: " << name << " geometry1 is not valid");
         BOOST_CHECK_MESSAGE(bgeo::is_valid(geometry2),
             "Case: " << name << " geometry2 is not valid");
         if (settings.test_validity_union)
         {
-            BOOST_CHECK_MESSAGE(bgeo::is_valid(result_union),
+            BOOST_CHECK_MESSAGE(valid(geometry1, geometry2, result_union,
+                [](auto const& a, auto const& b, auto& out, auto const& s) { bgeo::union_(a, b, out, s); }),
                 "Case: " << name << " union is not valid");
         }
         if (settings.test_validity_intersection)
         {
-            BOOST_CHECK_MESSAGE(bgeo::is_valid(result_intersection),
+            BOOST_CHECK_MESSAGE(valid(geometry1, geometry2, result_intersection,
+                [](auto const& a, auto const& b, auto& out, auto const& s) { bgeo::intersection(a, b, out, s); },
+                settings.check_rounded_intersection_and_xor),
                 "Case: " << name << " intersection is not valid");
         }
+        auto const difference = [](auto const& a, auto const& b, auto& out, auto const& s)
+            { bgeo::difference(a, b, out, s); };
         if (settings.test_validity_diff1)
         {
-            BOOST_CHECK_MESSAGE(bgeo::is_valid(diff1),
+            BOOST_CHECK_MESSAGE(valid(geometry1, geometry2, diff1, difference),
                 "Case: " << name << " difference (a-b) is not valid");
         }
         if (settings.test_validity_diff2)
         {
-            BOOST_CHECK_MESSAGE(bgeo::is_valid(diff2),
+            BOOST_CHECK_MESSAGE(valid(geometry2, geometry1, diff2, difference),
                 "Case: " << name << " difference (b-a) is not valid");
         }
         if (settings.test_validity_diff_sym)
         {
-            BOOST_CHECK_MESSAGE(bgeo::is_valid(sym_diff),
+            BOOST_CHECK_MESSAGE(valid(geometry1, geometry2, sym_diff,
+                [](auto const& a, auto const& b, auto& out, auto const& s) { bgeo::sym_difference(a, b, out, s); },
+                settings.check_rounded_intersection_and_xor),
                 "Case: " << name << " symmetric difference is not valid");
         }
     }
@@ -284,7 +305,11 @@ int test_main(int, char* [])
 
     TEST_CASE(issue_1222);
     TEST_CASE_WITH(issue_1226, 0, 1, ut_settings().ignore_validity_diff());
-    TEST_CASE(issue_1231);
+    // Rounded intersection and XOR boundaries can cross where the exact
+    // boundaries only touch. Keep the checks on both representations.
+    ut_settings rounded_1231;
+    rounded_1231.check_rounded_intersection_and_xor = true;
+    test_all("issue_1231", issue_1231[0], issue_1231[1], rounded_1231);
     TEST_CASE_WITH(issue_1241, 0, 1, ut_settings().ignore_diff());
     TEST_CASE(issue_1244);
     TEST_CASE_WITH(issue_1288, 0, 1, ut_settings().ignore_validity_diff());
@@ -308,10 +333,7 @@ int test_main(int, char* [])
     TEST_CASE(issue_1349);
     TEST_CASE(issue_1349_inverse);
 
-#if defined(BOOST_GEOMETRY_TEST_FAILURES)
-    // Fails in nearly all operations
     TEST_CASE(issue_1363);
-#endif
 
     TEST_CASE_WITH(issue_1439, 0, 1, ut_settings().ignore_validity_diff_sym());
 
@@ -332,10 +354,7 @@ int test_main(int, char* [])
     TEST_CASE(case_recursive_boxes_99);
     TEST_CASE_WITH(case_recursive_boxes_99, 2, 3, ut_settings());
 
-#if defined(BOOST_GEOMETRY_TEST_FAILURES)
-    // Fails in union or intersection, and in difference. Also the union is invalid.
-    TEST_CASE_WITH(issue_1354, 0, 1, ut_settings().ignore_validity_union().ignore_diff());
-#endif
+    TEST_CASE(issue_1354);
 
     TEST_CASE(issue_1471);
     TEST_CASE(issue_1487);

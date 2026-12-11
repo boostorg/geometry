@@ -29,7 +29,7 @@
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/follow_linear_linear.hpp>
 
-#include <boost/geometry/algorithms/convert.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 
 #include <boost/geometry/geometries/helper_geometry.hpp>
 
@@ -58,12 +58,12 @@ struct linear_linear_no_intersections
         LineStringOut, overlay_difference, LineString, linestring_tag
     >
 {
-    template <typename OutputIterator>
+    template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(LineString const& linestring,
-                                       OutputIterator oit)
+                                       OutputIterator oit, Strategy const& strategy)
     {
         LineStringOut ls_out;
-        geometry::convert(linestring, ls_out);
+        geometry::detail::conversion::convert_output(linestring, ls_out, strategy);
         *oit++ = ls_out;
         return oit;
     }
@@ -79,14 +79,14 @@ struct linear_linear_no_intersections
         multi_linestring_tag
     >
 {
-    template <typename OutputIterator>
+    template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(MultiLineString const& multilinestring,
-                                       OutputIterator oit)
+                                       OutputIterator oit, Strategy const& strategy)
     {
         for (auto it = boost::begin(multilinestring); it != boost::end(multilinestring); ++it)
         {
             LineStringOut ls_out;
-            geometry::convert(*it, ls_out);
+            geometry::detail::conversion::convert_output(*it, ls_out, strategy);
             *oit++ = ls_out;
         }
         return oit;
@@ -100,9 +100,9 @@ struct linear_linear_no_intersections
         LineStringOut, overlay_intersection, Geometry, GeometryTag
     >
 {
-    template <typename OutputIterator>
+    template <typename OutputIterator, typename Strategy>
     static inline OutputIterator apply(Geometry const&,
-                                       OutputIterator oit)
+                                       OutputIterator oit, Strategy const&)
     {
         return oit;
     }
@@ -196,8 +196,9 @@ protected:
             >::apply(turns);
 
         // sort by seg_id, distance, and operation
-        std::sort(boost::begin(turns), boost::end(turns),
-                  detail::turns::less_seg_fraction_other_op<>());
+        std::sort(turns.begin(), turns.end(),
+            detail::turns::less_seg_fraction_other_op<decltype(strategy.segments())>
+                ::on_geometry(linear1, strategy));
 
         // remove duplicate turns
         turns::remove_duplicate_turns
@@ -253,7 +254,7 @@ public:
                     OverlayType,
                     Linear1,
                     tag_t<Linear1>
-                >::apply(linear1, oit);
+                >::apply(linear1, oit, strategy);
         }
 
         return sort_and_follow_turns
@@ -300,7 +301,7 @@ struct linear_linear_linestring
                 overlay_difference,
                 Linear1,
                 tag_t<Linear1>
-            >::apply(linear1, oit);
+            >::apply(linear1, oit, strategy);
 
         return linear_linear_linestring
             <

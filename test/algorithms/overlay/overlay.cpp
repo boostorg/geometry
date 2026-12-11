@@ -71,8 +71,8 @@ struct geojson_visitor : public boost::geometry::detail::overlay::overlay_null_v
 
         for (auto const& item : connections)
         {
-            auto const& key = item.key;
-            auto const& connection = item.properties;
+            auto const& key = item->first;
+            auto const& connection = item->second;
             ls_type const ls{turn_point, connection.point};
             m_writer.feature(ls);
             m_writer.add_property("type", "cluster");
@@ -350,7 +350,7 @@ void test_all()
 
     // TEST_DIFFERENCE_A(ggl_list_20190307_matthieu_1_multi, 0.18461532, 2, 0);
     // TEST_DIFFERENCE_B(ggl_list_20190307_matthieu_1_multi, 0.617978, 2, 0);
-    // TEST_DIFFERENCE_S(ggl_list_20190307_matthieu_1_multi, 0.18461532 + 0.617978, 4, 0);
+    TEST_DIFFERENCE_S(ggl_list_20190307_matthieu_1_multi, 0.18461532 + 0.617978, 4, 0);
     // TEST_INTERSECTION(case_recursive_boxes_54, 10.0, 3, 1); // works (using select_edge)
 
     // TEST_INTERSECTION(case_recursive_boxes_95, 36.25, 30, 0);

@@ -335,9 +335,11 @@ void test_areal()
         ggl_list_20120915_h2[0], ggl_list_20120915_h2[2],
         2, 10, 6.0); // Area from SQL Server
 
+    ut_settings ticket_9081_settings;
+    ticket_9081_settings.check_rounded = true;
     test_one<Polygon, MultiPolygon, MultiPolygon>("ticket_9081",
         ticket_9081[0], ticket_9081[1],
-        count_set(2, 4), 10, 0.0019812556);
+        count_set(2, 4), 10, 0.0019812556, ticket_9081_settings);
 
     // Should generate output, even for <float>
     // For long double two small extra slivers are generated

@@ -171,6 +171,27 @@ public :
 
 };
 
+namespace detail
+{
+
+// If neither supporting line separates the segments, all four sides are set.
+template <typename P, typename Q, typename Side>
+inline bool disjoint_by_side(P const& p0, P const& p1,
+                             Q const& q0, Q const& q1,
+                             Side const& side, side_info& sides)
+{
+    sides.set<0>(side(q0, q1, p0), side(q0, q1, p1));
+    if (sides.same<0>())
+    {
+        return true;
+    }
+
+    sides.set<1>(side(p0, p1, q0), side(p0, p1, q1));
+    return sides.same<1>();
+}
+
+} // namespace detail
+
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif

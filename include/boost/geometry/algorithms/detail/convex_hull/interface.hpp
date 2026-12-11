@@ -52,6 +52,7 @@
 #include <boost/geometry/strategies/convex_hull/geographic.hpp>
 #include <boost/geometry/strategies/convex_hull/spherical.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/strategies/detail/cartesian_exact_default.hpp>
 
 #include <boost/geometry/util/constexpr.hpp>
 #include <boost/geometry/util/range.hpp>
@@ -516,9 +517,10 @@ struct convex_hull<default_strategy>
                              OutputGeometry& out,
                              default_strategy const&)
     {
-        using strategy_type = typename detail::convex_hull::default_strategy
+        using stock_strategy = typename detail::convex_hull::default_strategy<Geometry>::type;
+        using strategy_type = typename detail::cartesian_exact_default::native_predicate_strategy
             <
-                Geometry
+                Geometry, stock_strategy, strategies::convex_hull::cartesian<>
             >::type;
 
         dispatch::convex_hull_out<OutputGeometry>::apply(geometry, out, strategy_type());

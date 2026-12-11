@@ -68,6 +68,15 @@ struct range_remove_spikes
     template <typename Range, typename SideStrategy>
     static inline void apply(Range& range, SideStrategy const& strategy)
     {
+        apply_with_predicate(range, [&strategy](auto const& a, auto const& b, auto const& c)
+        {
+            return detail::is_spike_or_equal(a, b, c, strategy);
+        });
+    }
+
+    template <typename Range, typename IsSpikeOrEqual>
+    static inline void apply_with_predicate(Range& range, IsSpikeOrEqual const& is_spike_or_equal)
+    {
         std::size_t const n = boost::size(range);
         std::size_t const min_num_points = core_detail::closure::minimum_ring_size
             <
@@ -87,10 +96,9 @@ struct range_remove_spikes
             cleaned.push_back(p);
 
             while(cleaned.size() >= 3
-                  && detail::is_spike_or_equal(range::at(cleaned, cleaned.size() - 3),
-                                               range::at(cleaned, cleaned.size() - 2),
-                                               range::back(cleaned),
-                                               strategy))
+                  && is_spike_or_equal(range::at(cleaned, cleaned.size() - 3),
+                                       range::at(cleaned, cleaned.size() - 2),
+                                       range::back(cleaned)))
             {
                 // Remove pen-ultimate point causing the spike (or which was equal)
                 cleaned.erase(cleaned.end() - 2);
@@ -114,10 +122,9 @@ struct range_remove_spikes
             found = false;
             // Check for spike in first point
             while(cleaned_count >= 3
-                  && detail::is_spike_or_equal(*(cleaned_e - 2), // prev
-                                               *(cleaned_e - 1), // back
-                                               *(cleaned_b),     // front
-                                               strategy))
+                  && is_spike_or_equal(*(cleaned_e - 2), // prev
+                                       *(cleaned_e - 1), // back
+                                       *cleaned_b))      // front
             {
                 --cleaned_e;
                 --cleaned_count;
@@ -125,10 +132,9 @@ struct range_remove_spikes
             }
             // Check for spike in second point
             while(cleaned_count >= 3
-                  && detail::is_spike_or_equal(*(cleaned_e - 1), // back
-                                               *(cleaned_b),     // front
-                                               *(cleaned_b + 1), // next
-                                               strategy))
+                  && is_spike_or_equal(*(cleaned_e - 1), // back
+                                       *cleaned_b,       // front
+                                       *(cleaned_b + 1))) // next
             {
                 ++cleaned_b;
                 --cleaned_count;

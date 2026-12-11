@@ -140,7 +140,8 @@ struct buffer_all<Input, Output, geometry_collection_tag, multi_polygon_tag>
             if (! geometry::is_empty(buffer_result))
             {
                 Output union_result;
-                geometry::union_(geometry_out, buffer_result, union_result, strategies);
+                geometry::union_(geometry_out, buffer_result, union_result,
+                                 strategies);
                 geometry_out = std::move(union_result);
             }
 

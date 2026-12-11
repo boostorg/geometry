@@ -8,11 +8,12 @@
 // (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_EXPAND_EXPAND_BY_EPSILON_HPP
-#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_EXPAND_EXPAND_BY_EPSILON_HPP
+#ifndef BOOST_GEOMETRY_UTIL_EXPAND_BY_EPSILON_HPP
+#define BOOST_GEOMETRY_UTIL_EXPAND_BY_EPSILON_HPP
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <type_traits>
 
 #include <boost/geometry/core/access.hpp>
@@ -132,4 +133,4 @@ inline void expand_by_epsilon(Box & box, coordinate_type_t<Box> const& eps)
 
 }} // namespace boost::geometry
 
-#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_EXPAND_EXPAND_BY_EPSILON_HPP
+#endif // BOOST_GEOMETRY_UTIL_EXPAND_BY_EPSILON_HPP

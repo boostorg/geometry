@@ -35,7 +35,7 @@
 #include <boost/geometry/algorithms/num_points.hpp>
 #include <boost/geometry/algorithms/detail/assign_box_corners.hpp>
 #include <boost/geometry/algorithms/detail/assign_indexed_point.hpp>
-#include <boost/geometry/algorithms/detail/convert_point_to_point.hpp>
+#include <boost/geometry/util/convert_point_to_point.hpp>
 #include <boost/geometry/algorithms/detail/convert_indexed_to_indexed.hpp>
 #include <boost/geometry/algorithms/not_implemented.hpp>
 
@@ -154,8 +154,19 @@ struct range_to_range
     static inline ConvertPointPolicy apply(Range1 const& source, Range2& destination,
                                            ConvertPointPolicy convert_point)
     {
-        geometry::clear(destination);
+        apply_with(source, destination, [&](auto const& it, auto)
+        {
+            typename boost::range_value<Range2>::type point;
+            convert_point.apply(*it, point);
+            range::push_back(destination, point);
+        });
+        return convert_point;
+    }
 
+    template <typename Range1, typename Range2, typename Append>
+    static inline void apply_with(Range1 const& source, Range2& destination, Append const& append)
+    {
+        traits::clear<Range2>::apply(destination);
         constexpr bool reverse = geometry::point_order<Range1>::value != geometry::point_order<Range2>::value;
 
         using view_type = detail::closed_clockwise_view
@@ -169,26 +180,11 @@ struct range_to_range
         // point for open output.
         view_type const view(source);
 
-        auto n = boost::size(view);
-        if (geometry::closure<Range2>::value == geometry::open)
-        {
-            n--;
-        }
-
-        // If size == 0 && geometry::open <=> n = numeric_limits<size_type>::max()
-        // but ok, sice below it == end()
-
-        decltype(n) i = 0;
-        for (auto it = boost::begin(view);
-            it != boost::end(view) && i < n;
-            ++it, ++i)
-        {
-            typename boost::range_value<Range2>::type point;
-            convert_point.apply(*it, point);
-            range::push_back(destination, point);
-        }
-
-        return convert_point;
+        auto const size = boost::size(view);
+        auto const count = size - (size != 0 && geometry::closure<Range2>::value == geometry::open);
+        auto it = boost::begin(view);
+        for (std::size_t i = 0; i < count; ++i, ++it)
+            append(it, i);
     }
 };
 
@@ -212,8 +208,13 @@ struct polygon_to_polygon
 {
     static inline void apply(Polygon1 const& source, Polygon2& destination)
     {
-        range_to_range::apply(geometry::exterior_ring(source),
-            geometry::exterior_ring(destination));
+        apply(source, destination, [](auto const& from, auto& to) { range_to_range::apply(from, to); });
+    }
+
+    template <typename ConvertRange>
+    static inline void apply(Polygon1 const& source, Polygon2& destination, ConvertRange const& convert_range)
+    {
+        convert_range(geometry::exterior_ring(source), geometry::exterior_ring(destination));
 
         // Container should be resizeable
         traits::resize
@@ -232,7 +233,7 @@ struct polygon_to_polygon
 
         for ( ; it_source != boost::end(rings_source); ++it_source, ++it_dest)
         {
-            range_to_range::apply(*it_source, *it_dest);
+            convert_range(*it_source, *it_dest);
         }
     }
 };

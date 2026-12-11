@@ -8,11 +8,15 @@
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
+#include <cmath>
+#include <limits>
+
 #include "geometry_test_common.hpp"
 
 #include <boost/geometry/algorithms/buffer.hpp>
 
 #include <boost/geometry/strategies/strategies.hpp>
+#include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 
 #include <boost/geometry/geometries/geometries.hpp>
 
@@ -20,6 +24,7 @@
 #include <boost/geometry/algorithms/area.hpp>
 #include <boost/geometry/algorithms/correct.hpp>
 #include <boost/geometry/algorithms/num_points.hpp>
+#include <boost/geometry/io/wkt/write.hpp>
 #include <boost/geometry/io/wkt/read.hpp>
 
 
@@ -133,11 +138,102 @@ void test_all()
         35.2257, 166);
 }
 
+struct observed_umbrella : bg::strategies::buffer::cartesian<>
+{
+    explicit observed_umbrella(bool& used) : m_used(used) {}
+
+    auto section() const
+    {
+        m_used = true;
+        return bg::strategies::buffer::cartesian<>::section();
+    }
+
+private:
+    bool& m_used;
+};
+
+void test_umbrella_forwarding()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point>;
+    polygon input;
+    bg::read_wkt(polygon_simplex, input);
+    bg::correct(input);
+
+    bool used = false;
+    bg::model::multi_polygon<polygon> output;
+    bg::buffer(input, output, bg::strategy::buffer::distance_symmetric<double>(1),
+               bg::strategy::buffer::side_straight{}, bg::strategy::buffer::join_miter{},
+               bg::strategy::buffer::end_round{}, bg::strategy::buffer::point_circle{},
+               observed_umbrella(used));
+    BOOST_CHECK(used);
+    BOOST_CHECK(!output.empty());
+}
+
+template <bool Closed>
+void test_rounded_output_cleanup()
+{
+    using polygon = bg::model::polygon<bg::model::d2::point_xy<double>, true, Closed>;
+    auto result = bg::from_wkt<polygon>(
+        "POLYGON((0 0,0 2,0 3,0 2,0 4,4 4,4 2,4 3,4 0,0 0),"
+        "(1 1,1 1,1 1,1 1),(1 1,2 1,2 2,1 1))");
+    auto expected = bg::from_wkt<polygon>(
+        "POLYGON((0 0,0 2,0 4,4 4,4 2,4 3,4 0,0 0),(1 1,2 1,2 2,1 1))");
+
+    // This near-backtrack has nonzero area and must survive unchanged.
+    bg::set<0>(result.outer()[7], std::nextafter(4.0, 0.0));
+    bg::set<0>(expected.outer()[5], std::nextafter(4.0, 0.0));
+    bg::detail::buffer::remove_rounded_backtracks(result,
+        bg::strategies::relate::cartesian_exact<double>::side());
+
+    auto const check_ring = [](auto const& actual, auto const& wanted)
+    {
+        BOOST_REQUIRE_EQUAL(actual.size(), wanted.size());
+        for (std::size_t i = 0; i < actual.size(); ++i)
+        {
+            BOOST_CHECK_EQUAL(bg::get<0>(actual[i]), bg::get<0>(wanted[i]));
+            BOOST_CHECK_EQUAL(bg::get<1>(actual[i]), bg::get<1>(wanted[i]));
+        }
+    };
+    check_ring(result.outer(), expected.outer());
+    BOOST_REQUIRE_EQUAL(result.inners().size(), 1u);
+    check_ring(result.inners().front(), expected.inners().front());
+}
+
+void test_optional_buffer_strategy()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point, false>;
+    using multi_polygon = bg::model::multi_polygon<polygon>;
+    auto const line = bg::from_wkt<bg::model::linestring<point>>(
+        "LINESTRING(0 0,-3 5,15 7,17 4,14 2)");
+    namespace sb = bg::strategy::buffer;
+    sb::distance_asymmetric<double> const distance(0, 3);
+    sb::side_straight const side;
+    sb::join_round const join(36);
+    sb::end_round const end(36);
+    sb::point_circle const circle(36);
+    multi_polygon default_result, stock, exact;
+    bg::buffer(line, default_result, distance, side, join, end, circle);
+    bg::buffer(line, stock, distance, side, join, end, circle,
+               bg::strategies::buffer::cartesian<>{});
+    bg::buffer(line, exact, distance, side, join, end, circle,
+               bg::strategies::relate::cartesian_exact<double>{});
+    constexpr int digits = std::numeric_limits<double>::max_digits10;
+    BOOST_CHECK_EQUAL(bg::to_wkt(default_result, digits), bg::to_wkt(stock, digits));
+    // #1167: the independent union of strips and chord caps has this area.
+    BOOST_CHECK_CLOSE(bg::area(exact), 74.945028060008937, 1e-8);
+}
+
 int test_main(int, char* [])
 {
     BoostGeometryWriteTestConfiguration();
+    test_umbrella_forwarding();
 
     test_all<true, bg::model::point<default_test_type, 2, bg::cs::cartesian> >();
+    test_rounded_output_cleanup<true>();
+    test_rounded_output_cleanup<false>();
+    test_optional_buffer_strategy();
 
     return 0;
 }

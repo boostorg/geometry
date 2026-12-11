@@ -227,16 +227,19 @@ void discard_duplicate_turns(Turns& turns,
     // Build map of start turns (multi/ring-id -> turn indices)
     // and count touch and touch_interior turns (to verify if later checks are needed)
     std::map<multi_and_ring_id_type, std::set<std::size_t>> start_turns_by_segment;
-    std::size_t touch_count = 0;
-    std::size_t touch_interior_count = 0;
+    // Once two consecutive segments meet the common support at an endpoint,
+    // the second cannot touch its interior somewhere else unless collinear.
+    using ratio = typename Turns::value_type::segment_ratio_type;
+    constexpr bool check_rounded_touches = strategies::detail::stores_fraction<ratio>::value;
+    bool has_touch = false, has_touch_interior = false;
     for (auto const& item : util::enumerate(turns))
     {
         auto const& turn = item.value;
         switch(turn.method)
         {
             case method_start: add_to_map(turn, start_turns_by_segment, item.index); break;
-            case method_touch: touch_count++; break;
-            case method_touch_interior: touch_interior_count++; break;
+            case method_touch: has_touch = check_rounded_touches; break;
+            case method_touch_interior: has_touch_interior = check_rounded_touches; break;
             default: break;
         }
     }
@@ -246,7 +249,7 @@ void discard_duplicate_turns(Turns& turns,
         discard_duplicate_start_turns(turns, start_turns_by_segment, geometry0, geometry1);
     }
 
-    if (touch_count > 0 && touch_interior_count > 0)
+    if (has_touch && has_touch_interior)
     {
        discard_touch_touch_interior_turns(turns, geometry0, geometry1);
     }

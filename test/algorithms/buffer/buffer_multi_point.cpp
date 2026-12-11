@@ -84,6 +84,14 @@ void test_all()
         test_with_custom_strategies<multi_point_type, polygon>("grid_collinear",
                 grid_collinear, join, end_flat,
                 distance_strategy(12), side_strategy, point_strategy, 1416.0);
+
+        test_with_custom_strategies<multi_point_type, polygon>("square_buffers_touching_hole",
+                "MULTIPOINT((1 0),(3 1),(0 2),(1 3),(2 4))", join, end_flat,
+                distance_strategy(1), side_strategy, point_strategy, 18.0);
+
+        test_with_custom_strategies<multi_point_type, polygon>("square_buffers_covered_hole",
+                "MULTIPOINT((24 0),(8 12),(28 9),(0 24),(4 30))", join, end_flat,
+                distance_strategy(12), side_strategy, point_strategy, 1872.0);
     }
 
     test_with_custom_strategies<multi_point_type, polygon>("mysql_report_2015_02_25_1_800",

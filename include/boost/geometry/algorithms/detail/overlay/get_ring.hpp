@@ -14,6 +14,9 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_RING_HPP
 
 
+#include <utility>
+
+#include <boost/range/begin.hpp>
 #include <boost/range/size.hpp>
 #include <boost/range/value_type.hpp>
 
@@ -27,6 +30,7 @@
 #include <boost/geometry/algorithms/num_points.hpp>
 #include <boost/geometry/geometries/concepts/check.hpp>
 #include <boost/geometry/util/range.hpp>
+#include <boost/geometry/views/detail/polygon_ring.hpp>
 
 
 namespace boost { namespace geometry
@@ -36,7 +40,6 @@ namespace boost { namespace geometry
 #ifndef DOXYGEN_NO_DETAIL
 namespace detail { namespace overlay
 {
-
 
 template<typename Tag>
 struct get_ring
@@ -92,9 +95,8 @@ struct get_ring<polygon_tag>
                 id.ring_index >= -1
                 && id.ring_index < int(boost::size(interior_rings(polygon)))
             );
-        return id.ring_index < 0
-            ? exterior_ring(polygon)
-            : range::at(interior_rings(polygon), id.ring_index);
+        return visit_polygon_ring(polygon, id.ring_index, [](auto&& ring) -> ring_return_type_t<Polygon const>
+        { return std::forward<decltype(ring)>(ring); });
     }
 };
 

@@ -29,6 +29,7 @@
 #include <boost/geometry/strategy/geographic/area.hpp>
 #include <boost/geometry/strategy/geographic/area_box.hpp>
 
+#include <boost/geometry/strategies/detail/segment_topology.hpp>
 #include <boost/geometry/util/type_traits.hpp>
 
 
@@ -189,6 +190,11 @@ public:
             >(base_t::m_spheroid);
     }
 
+    auto segments() const
+    {
+        return strategies::detail::segment_topology<geographic>(*this);
+    }
+
     // side
 
     auto side() const
@@ -300,6 +306,11 @@ struct strategy_converter<strategy::intersection::geographic_segments<FormulaPol
                 <
                     FormulaPolicy, SeriesOrder, Spheroid, CalculationType
                 >(base_t::m_spheroid);
+        }
+
+        auto segments() const
+        {
+            return strategies::detail::segment_topology<altered_strategy>(*this);
         }
 
         template <typename ComparePolicy, typename EqualsPolicy>

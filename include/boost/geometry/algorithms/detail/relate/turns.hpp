@@ -19,6 +19,7 @@
 #include <boost/geometry/algorithms/detail/overlay/do_reverse.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turns.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turn_info.hpp>
+#include <boost/geometry/algorithms/detail/turns/compare_turns.hpp>
 
 #include <boost/geometry/geometries/helper_geometry.hpp>
 
@@ -63,14 +64,21 @@ struct get_turns
     >
     struct turn_info_type
     {
-        using ratio_type = typename segment_ratio_type<turn_point_type>::type;
+        using point_type = typename strategies::relate::services::intersection_point_type
+            <
+                Strategy, turn_point_type
+            >::type;
+        using ratio_type = typename strategies::relate::services::segment_ratio_type
+            <
+                Strategy, point_type
+            >::type;
         using type = overlay::turn_info
             <
-                turn_point_type,
+                point_type,
                 ratio_type,
                 typename detail::get_turns::turn_operation_type
                     <
-                        Geometry1, Geometry2, turn_point_type, ratio_type
+                        Geometry1, Geometry2, point_type, ratio_type
                     >::type
             >;
     };
@@ -234,34 +242,46 @@ struct less
 {
     static_assert(OpId < 2, "Only 0 and 1 are valid OpIds.");
 
-    template <typename Turn>
-    static inline bool use_fraction(Turn const& left, Turn const& right)
-    {
-        using eq_pp_strategy_type = decltype(std::declval<Strategy>().relate(
-            detail::dummy_point(), detail::dummy_point()));
-
-        static LessOp less_op;
-
-        // NOTE: Assuming fraction is more permissive and faster than
-        //       comparison of points with strategy.
-        return geometry::math::equals(left.operations[OpId].fraction,
-                                      right.operations[OpId].fraction)
-                && eq_pp_strategy_type::apply(left.point, right.point)
-             ?
-             less_op(left, right)
-             :
-             (left.operations[OpId].fraction < right.operations[OpId].fraction)
-             ;
-    }
+    explicit less(Strategy const& strategy)
+        : m_strategy(strategy)
+    {}
 
     template <typename Turn>
-    inline bool operator()(Turn const& left, Turn const& right) const
+    inline bool use_fraction(Turn const& left, Turn const& right) const
     {
-        segment_identifier const& sl = left.operations[OpId].seg_id;
-        segment_identifier const& sr = right.operations[OpId].seg_id;
-
-        return sl < sr || ( sl == sr && use_fraction(left, right) );
+        using segments = decltype(std::declval<Strategy const&>().segments());
+        int const order = segments::compare_position(left.operations[OpId].fraction,
+            right.operations[OpId].fraction, left.point, right.point);
+        return order == 0 ? LessOp()(left, right) : order < 0;
     }
+
+    template <typename Turn, typename Geometry>
+    bool use_position(Turn const& left, Turn const& right, Geometry const&, std::true_type) const
+    { return use_fraction(left, right); }
+
+    template <typename Turn, typename Geometry>
+    bool use_position(Turn const& left, Turn const& right, Geometry const& geometry, std::false_type) const
+    {
+        int const order = geometry::detail::turns::compare_positions<OpId>(left, right, geometry, m_strategy);
+        return order == 0 ? LessOp()(left, right) : order < 0;
+    }
+
+    template <typename Geometry>
+    auto on_geometry(Geometry const& geometry) const
+    {
+        auto const comparator = *this;
+        return [comparator, &geometry](auto const& left, auto const& right)
+        {
+            auto const& sl = left.operations[OpId].seg_id;
+            auto const& sr = right.operations[OpId].seg_id;
+            using turn = typename std::decay<decltype(left)>::type;
+            return sl < sr || (sl == sr && comparator.use_position(left, right, geometry,
+                strategies::detail::stores_fraction<typename turn::segment_ratio_type>()));
+        };
+    }
+
+private:
+    Strategy m_strategy;
 };
 
 }}} // namespace detail::relate::turns

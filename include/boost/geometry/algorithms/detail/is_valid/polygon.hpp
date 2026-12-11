@@ -27,6 +27,7 @@
 #include <boost/core/ignore_unused.hpp>
 #include <boost/range/begin.hpp>
 #include <boost/range/end.hpp>
+#include <boost/range/iterator_range_core.hpp>
 
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/core/exterior_ring.hpp>
@@ -145,6 +146,25 @@ protected:
         }
     };
 
+
+    template <typename VisitPolicy, typename Strategy>
+    static bool has_valid_ring_orientations(Polygon const&, VisitPolicy&, Strategy const&, std::false_type)
+    {
+        return true;
+    }
+
+    template <typename VisitPolicy, typename Strategy>
+    static bool has_valid_ring_orientations(Polygon const& polygon, VisitPolicy& visitor,
+                                            Strategy const& strategy, std::true_type)
+    {
+        using ring = ring_type_t<Polygon>;
+        if (!is_properly_oriented<ring, false>::apply(exterior_ring(polygon), visitor, strategy))
+            return false;
+        for (auto const& hole : boost::make_iterator_range(interior_rings(polygon)))
+            if (!is_properly_oriented<ring, true>::apply(hole, visitor, strategy))
+                return false;
+        return true;
+    }
 
     // Iterator value_type is a Ring or Polygon
     template <typename Iterator, typename Box>
@@ -304,7 +324,7 @@ protected:
             ring_indices.insert(tit->operations[1].seg_id.ring_index);
         }
 
-        using box_type = geometry::model::box<point_type_t<Polygon>>;
+        using box_type = typename strategies::relate::services::box_type<Strategy, point_type_t<Polygon>>::type;
         using item_type = partition_item<RingIterator, box_type>;
 
         // put iterators for interior rings without turns in a vector
@@ -455,9 +475,10 @@ public:
             using debug_phase = debug_validity_phase<Polygon>;
             debug_phase::apply(3);
 
-            using has_valid_turns = has_valid_self_turns<Polygon, typename Strategy::cs_tag>;
+            using has_valid_turns = has_valid_self_turns<Polygon, Strategy>;
 
-            std::deque<typename has_valid_turns::turn_type> turns;
+            using turns_type = std::deque<typename has_valid_turns::turn_type>;
+            turns_type turns;
             bool has_invalid_turns
                 = ! has_valid_turns::apply(polygon, turns, visitor, strategy);
             debug_print_turns(turns.begin(), turns.end());
@@ -466,6 +487,9 @@ public:
             {
                 return false;
             }
+
+            if (!has_valid_ring_orientations(polygon, visitor, strategy, use_ring_order<Strategy>{}))
+                return false;
 
             // check if all interior rings are inside the exterior ring
             debug_phase::apply(4);

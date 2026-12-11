@@ -14,6 +14,9 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_BUFFER_POLICIES_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_BUFFER_POLICIES_HPP
 
+#include <type_traits>
+#include <boost/geometry/algorithms/envelope.hpp>
+
 #include <cstddef>
 
 #include <boost/range/value_type.hpp>
@@ -59,28 +62,70 @@ public :
 
 // Should follow traversal-turn-concept (enrichment, visit structure)
 // and adds index in piece vector to find it back
-template <typename Point, typename SegmentRatio>
+template <typename Point, typename SegmentRatio, typename Distance>
 struct buffer_turn_operation
-    : public detail::overlay::traversal_turn_operation<Point, SegmentRatio>
+    : public detail::overlay::traversal_turn_operation<Point, SegmentRatio, Distance>
 {
-    signed_size_type piece_index;
-    signed_size_type index_in_ring;
+    signed_size_type piece_index{-1};
+};
 
-    inline buffer_turn_operation()
-        : piece_index(-1)
-        , index_in_ring(-1)
-    {}
+template <typename Box>
+struct turn_enclosure
+{
+    using has_enclosure = std::true_type;
+    Box enclosure;
+
+    template <typename Point>
+    Box const& search_key(Point const&) const
+    {
+        return enclosure;
+    }
+
+    template <typename Point, typename Strategy>
+    void update_enclosure(Point const& point, Strategy const& strategy)
+    {
+        geometry::envelope(point, enclosure, strategy);
+    }
+
+    template <typename Point, typename QueryBox, typename Strategy>
+    bool covered_by(Point const& point, QueryBox const& box, Strategy const& strategy) const
+    {
+        return strategy.buffer_turn_covered_by(point, enclosure, box);
+    }
+};
+
+template <>
+struct turn_enclosure<void>
+{
+    using has_enclosure = std::false_type;
+
+    template <typename Point>
+    Point const& search_key(Point const& point) const
+    {
+        return point;
+    }
+
+    template <typename Point, typename Strategy>
+    void update_enclosure(Point const&, Strategy const&) const {}
+
+    template <typename Point, typename QueryBox, typename Strategy>
+    bool covered_by(Point const& point, QueryBox const& box, Strategy const& strategy) const
+    {
+        return !geometry::detail::disjoint::disjoint_point_box(point, box, strategy);
+    }
 };
 
 // Version of turn_info for buffer with its turn index and other helper variables
-template <typename Point, typename SegmentRatio>
+template <typename Point, typename SegmentRatio, typename Distance, typename Box>
 struct buffer_turn_info
     : public detail::overlay::turn_info
         <
             Point,
             SegmentRatio,
-            buffer_turn_operation<Point, SegmentRatio>
-        >
+            buffer_turn_operation<Point, SegmentRatio, Distance>
+        >,
+      turn_enclosure<Box>,
+      detail::overlay::continuation_selection<!std::is_void<Box>::value>
 {
     using point_type = Point;
 
@@ -112,8 +157,6 @@ struct piece_get_box
     template <typename Box, typename Piece>
     inline void apply(Box& total, Piece const& piece) const
     {
-        assert_coordinate_type_equal(total, piece.m_piece_border.m_envelope);
-
         if (piece.m_piece_border.m_has_envelope)
         {
             geometry::expand(total, piece.m_piece_border.m_envelope,
@@ -134,8 +177,6 @@ struct piece_overlaps_box
     template <typename Box, typename Piece>
     inline bool apply(Box const& box, Piece const& piece) const
     {
-        assert_coordinate_type_equal(box, piece.m_piece_border.m_envelope);
-
         if (piece.type == strategy::buffer::buffered_flat_end
             || piece.type == strategy::buffer::buffered_concave)
         {
@@ -167,10 +208,10 @@ struct turn_get_box
     template <typename Box, typename Turn>
     inline void apply(Box& total, Turn const& turn) const
     {
-        assert_coordinate_type_equal(total, turn.point);
-        geometry::expand(total, turn.point, m_strategy);
+        geometry::expand(total, turn.search_key(turn.point), m_strategy);
     }
 
+private:
     Strategy const& m_strategy;
 };
 
@@ -184,9 +225,7 @@ struct turn_overlaps_box
     template <typename Box, typename Turn>
     inline bool apply(Box const& box, Turn const& turn) const
     {
-        assert_coordinate_type_equal(turn.point, box);
-        return ! geometry::detail::disjoint::disjoint_point_box(turn.point, box,
-                                                                m_strategy);
+        return turn.covered_by(turn.point, box, m_strategy);
     }
 
     Strategy const& m_strategy;

@@ -18,7 +18,7 @@
 #include <boost/config.hpp>
 #include <boost/concept_check.hpp>
 
-#include <boost/geometry/algorithms/detail/convert_point_to_point.hpp>
+#include <boost/geometry/util/convert_point_to_point.hpp>
 
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/core/access.hpp>

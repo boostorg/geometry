@@ -24,7 +24,6 @@
 #include <boost/geometry/algorithms/expand.hpp>
 #include <boost/geometry/strategies/agnostic/point_in_poly_winding.hpp>
 #include <boost/geometry/strategies/buffer.hpp>
-#include <boost/geometry/util/math.hpp>
 
 
 namespace boost { namespace geometry
@@ -34,7 +33,6 @@ namespace boost { namespace geometry
 #ifndef DOXYGEN_NO_DETAIL
 namespace detail { namespace buffer
 {
-
 
 template <typename Strategy>
 struct original_get_box
@@ -46,7 +44,6 @@ struct original_get_box
     template <typename Box, typename Original>
     inline void apply(Box& total, Original const& original) const
     {
-        assert_coordinate_type_equal(total, original.m_box);
         geometry::expand(total, original.m_box, m_strategy);
     }
 
@@ -63,7 +60,6 @@ struct original_overlaps_box
     template <typename Box, typename Original>
     inline bool apply(Box const& box, Original const& original) const
     {
-        assert_coordinate_type_equal(box, original.m_box);
         return ! detail::disjoint::disjoint_box_box(box, original.m_box,
                                                     m_strategy);
     }
@@ -96,8 +92,7 @@ struct turn_in_original_overlaps_box
             return false;
         }
 
-        return ! geometry::detail::disjoint::disjoint_point_box(
-                    turn.point, box, m_strategy);
+        return turn.covered_by(turn.point, box, m_strategy);
     }
 
     Strategy const& m_strategy;
@@ -134,43 +129,26 @@ template
     typename Strategy,
     typename State,
     typename Point,
-    typename CoordinateType,
+    typename Search,
+    typename Position,
     typename Iterator
 >
 inline bool point_in_section(Strategy& strategy, State& state,
-        Point const& point, CoordinateType const& point_x,
+        Point const& point, Search const& search, Position const& position,
         Iterator begin, Iterator end,
         int direction)
 {
     if (direction == 0)
     {
-        // Not a monotonic section, or no change in X-direction
         return point_in_range(strategy, state, point, begin, end);
     }
 
-    // We're in a monotonic section in x-direction
     Iterator it = begin;
 
     for (Iterator previous = it++; it != end; ++previous, ++it)
     {
-        // Depending on sections.direction we can quit for this section
-        CoordinateType const previous_x = geometry::get<0>(*previous);
-
-        // The winding strategy compares x with math::equals (epsilon),
-        // counting half a crossing per segment touching the point's x at a vertex.
-        // Bailing out with an exact comparison could skip the second half
-        // (point_x a few ULPs before a vertex), yielding an odd count -> "inside".
-        // Only bail out when previous_x is beyond point_x by more than epsilon.
-        if (direction == 1 && point_x < previous_x
-            && ! math::equals(point_x, previous_x))
+        if (search.past_query(direction, *previous, position))
         {
-            // Section goes upwards, x increases, point is is below section
-            return true;
-        }
-        else if (direction == -1 && point_x > previous_x
-            && ! math::equals(point_x, previous_x))
-        {
-            // Section goes downwards, x decreases, point is above section
             return true;
         }
 
@@ -184,11 +162,11 @@ inline bool point_in_section(Strategy& strategy, State& state,
 }
 
 
-template <typename Point, typename Original, typename PointInGeometryStrategy>
+template <typename Point, typename Original, typename Winding, typename Search, typename Query>
 inline int point_in_original(Point const& point, Original const& original,
-                             PointInGeometryStrategy const& strategy)
+                             Winding const& strategy, Search const& search, Query const& query)
 {
-    typename PointInGeometryStrategy::state_type state;
+    typename Winding::state_type state;
 
     if (boost::size(original.m_sections) == 0
         || boost::size(original.m_ring) - boost::size(original.m_sections) < 16)
@@ -201,18 +179,14 @@ inline int point_in_original(Point const& point, Original const& original,
         return strategy.result(state);
     }
 
-    auto const point_x = geometry::get<0>(point);
+    auto const& position = search.prepare(query);
 
     // Walk through all monotonic sections of this original
     for (auto const& section : original.m_sections)
     {
-        if (! section.duplicate
-            && section.begin_index < section.end_index
-            && point_x >= geometry::get<min_corner, 0>(section.bounding_box)
-            && point_x <= geometry::get<max_corner, 0>(section.bounding_box))
+        if (section.begin_index < section.end_index && search.overlaps(section, position))
         {
-            // x-coordinate of point overlaps with section
-            if (! point_in_section(strategy, state, point, point_x,
+            if (! point_in_section(strategy, state, point, search, position,
                     boost::begin(original.m_ring) + section.begin_index,
                     boost::begin(original.m_ring) + section.end_index + 1,
                     section.directions[0]))
@@ -251,14 +225,13 @@ public:
             return true;
         }
 
-        if (geometry::disjoint(turn.point, original.m_box, m_strategy))
+        if (!turn.covered_by(turn.point, original.m_box, m_strategy))
         {
             // Skip all disjoint
             return true;
         }
 
-        int const code = point_in_original(turn.point, original,
-                                           m_strategy.relate(turn.point, original.m_ring));
+        int const code = locate(turn, original, typename Turn::has_enclosure{});
 
         if (code == -1)
         {
@@ -294,6 +267,20 @@ public:
     }
 
 private :
+    template <typename Turn, typename Original>
+    int locate(Turn const& turn, Original const& original, std::true_type) const
+    {
+        return point_in_original(turn.point, original, m_strategy.buffer_original_winding(),
+            m_strategy.buffer_section(), turn.enclosure);
+    }
+
+    template <typename Turn, typename Original>
+    int locate(Turn const& turn, Original const& original, std::false_type) const
+    {
+        return point_in_original(turn.point, original, m_strategy.relate(turn.point, original.m_ring),
+            m_strategy.buffer_section(), turn.point);
+    }
+
     Turns& m_mutable_turns;
     Strategy const& m_strategy;
 };

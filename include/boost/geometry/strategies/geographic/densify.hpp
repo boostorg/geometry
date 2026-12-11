@@ -11,7 +11,7 @@
 #define BOOST_GEOMETRY_STRATEGIES_GEOGRAPHIC_DENSIFY_HPP
 
 
-#include <boost/geometry/algorithms/detail/convert_point_to_point.hpp>
+#include <boost/geometry/util/convert_point_to_point.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/core/coordinate_dimension.hpp>

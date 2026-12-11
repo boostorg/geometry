@@ -29,6 +29,7 @@
 #include <boost/geometry/strategy/spherical/area.hpp>
 #include <boost/geometry/strategy/spherical/area_box.hpp>
 
+#include <boost/geometry/strategies/detail/segment_topology.hpp>
 #include <boost/geometry/util/type_traits.hpp>
 
 
@@ -174,6 +175,11 @@ public:
                             > * = nullptr*/)
     {
         return strategy::intersection::spherical_segments<CalculationType>();
+    }
+
+    auto segments() const
+    {
+        return strategies::detail::segment_topology<spherical>(*this);
     }
 
     // side

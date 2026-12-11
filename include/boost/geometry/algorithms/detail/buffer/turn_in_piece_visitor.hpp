@@ -42,7 +42,8 @@ template
     typename Clusters,
     typename Pieces,
     typename DistanceStrategy,
-    typename UmbrellaStrategy
+    typename UmbrellaStrategy,
+    typename OutsideHole
 
 >
 class turn_in_piece_visitor
@@ -52,6 +53,7 @@ class turn_in_piece_visitor
     Pieces const& m_pieces; // to check for piece-type
     DistanceStrategy const& m_distance_strategy; // to check if point is on original or one_sided
     UmbrellaStrategy const& m_umbrella_strategy;
+    OutsideHole const& m_outside_hole;
 
     template <typename Operation, typename Piece>
     inline bool skip(Operation const& op, Piece const& piece) const
@@ -122,7 +124,7 @@ class turn_in_piece_visitor
     }
 
     template <typename Point>
-    inline bool has_zero_distance_at(Point const& point) const
+    inline bool has_zero_distance_at(Point const& point, std::false_type) const
     {
         return is_one_sided(m_distance_strategy.apply(point, point,
                 strategy::buffer::buffer_side_left),
@@ -130,16 +132,25 @@ class turn_in_piece_visitor
                 strategy::buffer::buffer_side_right));
     }
 
+    template <typename Point>
+    inline bool has_zero_distance_at(Point const&, std::true_type) const
+    {
+        return m_distance_strategy.empty(strategy::buffer::buffer_side_left)
+            || m_distance_strategy.empty(strategy::buffer::buffer_side_right);
+    }
+
 public:
 
     inline turn_in_piece_visitor(Turns& turns, Clusters const& clusters, Pieces const& pieces,
                                  DistanceStrategy const& distance_strategy,
-                                 UmbrellaStrategy const& umbrella_strategy)
+                                 UmbrellaStrategy const& umbrella_strategy,
+                                 OutsideHole const& outside_hole)
         : m_turns(turns)
         , m_clusters(clusters)
         , m_pieces(pieces)
         , m_distance_strategy(distance_strategy)
         , m_umbrella_strategy(umbrella_strategy)
+        , m_outside_hole(outside_hole)
     {}
 
     template <typename Turn, typename Piece>
@@ -169,7 +180,7 @@ public:
     template <typename Turn, typename Piece, typename Border>
     inline bool apply(Turn const& turn, Piece const& piece, Border const& border)
     {
-        if (! geometry::covered_by(turn.point, border.m_envelope, m_umbrella_strategy))
+        if (!turn.covered_by(turn.point, border.m_envelope, m_umbrella_strategy))
         {
             // Easy check: if turn is not in the (expanded) envelope
             return true;
@@ -185,29 +196,11 @@ public:
             return true;
         }
 
-        if (piece.type == geometry::strategy::buffer::buffered_point)
-        {
-            // Optimization for a buffer around points: if distance from center
-            // is not between min/max radius, it is either inside or outside,
-            // and more expensive checks are not necessary.
-            auto const d = geometry::comparable_distance(piece.m_center, turn.point,
-                                                         m_umbrella_strategy);
-
-            if (d < border.m_min_comparable_radius)
-            {
-                Turn& mutable_turn = m_turns[turn.turn_index];
-                mutable_turn.is_traversable = false;
-                return true;
-            }
-            if (d > border.m_max_comparable_radius)
-            {
-                return true;
-            }
-        }
-
+        using implicit = std::integral_constant<bool, !std::is_same<typename Turn::point_type,
+            typename geometry::point_type<std::decay_t<decltype(border.m_envelope)>>::type>::value>;
         // Check if buffer is one-sided (at this point), because then a point
         // on the original border is not considered as within.
-        bool const one_sided = has_zero_distance_at(turn.point);
+        bool const one_sided = has_zero_distance_at(turn.point, implicit{});
         // Internal spikes also create flat caps, without setting the flags
         // used for the first and last pieces of a linestring.
         bool const is_flat_start = piece.is_flat_start
@@ -227,15 +220,18 @@ public:
         bool const is_exposed_end = is_flat_end
             || m_pieces[piece.right_index].type == strategy::buffer::buffered_concave;
 
-        typename Border::state_type state;
+        auto const winding = m_umbrella_strategy.template buffer_winding<typename Turn::point_type>();
+        typename decltype(winding)::state_type state;
         if (! border.point_on_piece(turn.point, one_sided,
                                     is_linear_end_point, state,
-                                    is_exposed_start, is_exposed_end))
+                                    is_exposed_start, is_exposed_end, winding))
         {
             return true;
         }
 
-        if (state.is_inside() && ! state.is_on_boundary())
+        // A piece filling a shrinking hole cannot cover turns outside that hole.
+        if (state.is_inside() && !state.is_on_boundary()
+            && !m_outside_hole(turn.point, piece.first_seg_id.multi_index))
         {
             Turn& mutable_turn = m_turns[turn.turn_index];
             mutable_turn.is_traversable = false;

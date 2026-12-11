@@ -24,14 +24,12 @@
 #include <boost/geometry/core/config.hpp>
 
 #include <boost/geometry/algorithms/assign.hpp>
-#include <boost/geometry/algorithms/comparable_distance.hpp>
 #include <boost/geometry/algorithms/equals.hpp>
 #include <boost/geometry/algorithms/expand.hpp>
 #include <boost/geometry/algorithms/detail/buffer/buffer_policies.hpp>
-#include <boost/geometry/algorithms/detail/expand_by_epsilon.hpp>
+#include <boost/geometry/util/expand_by_epsilon.hpp>
 #include <boost/geometry/strategies/cartesian/turn_in_ring_winding.hpp>
 #include <boost/geometry/geometries/box.hpp>
-#include <boost/geometry/geometries/segment.hpp>
 
 
 namespace boost { namespace geometry
@@ -98,13 +96,11 @@ namespace detail { namespace buffer
 //!   - convexity
 //!   - envelope
 //!   - monotonicity of the offsetted ring
-//!   - min/max radius of a point buffer
 //!   - if it is a "reversed" piece (linear features with partly negative buffers)
 template <typename Ring, typename Point>
 struct piece_border
 {
     using coordinate_type = geometry::coordinate_type_t<Point>;
-    using radius_type = typename default_comparable_distance_result<Point>::type;
     using state_type = typename geometry::strategy::buffer::turn_in_ring_winding<coordinate_type>::state_type;
 
     bool m_reversed;
@@ -114,6 +110,7 @@ struct piece_border
     Ring const* m_ring;
     std::size_t m_begin;
     std::size_t m_end;
+    bool m_is_closed = false;
 
     // Points from the original (one or two, depending on piece shape)
     // Note, if there are 2 points, they are REVERSED w.r.t. the original
@@ -131,9 +128,6 @@ struct piece_border
     bool m_is_monotonic_increasing;
     bool m_is_monotonic_decreasing;
 
-    radius_type m_min_comparable_radius;
-    radius_type m_max_comparable_radius;
-
     piece_border()
         : m_reversed(false)
         , m_ring(NULL)
@@ -144,8 +138,6 @@ struct piece_border
         , m_is_convex(false)
         , m_is_monotonic_increasing(false)
         , m_is_monotonic_decreasing(false)
-        , m_min_comparable_radius(0)
-        , m_max_comparable_radius(0)
     {
     }
 
@@ -153,7 +145,7 @@ struct piece_border
     Ring get_full_ring() const
     {
         Ring result;
-        if (ring_or_original_empty())
+        if (!has_border())
         {
             return result;
         }
@@ -163,15 +155,16 @@ struct piece_border
         std::copy(m_originals.begin(),
                   m_originals.begin() + m_original_size,
                   std::back_inserter(result));
-        // Add the closing point
-        result.push_back(*(m_ring->begin() + m_begin));
+        if (!m_is_closed)
+        {
+            result.push_back(*(m_ring->begin() + m_begin));
+        }
 
         return result;
     }
 
     template <typename Strategy>
-    void get_properties_of_border(bool is_point_buffer, Point const& center,
-                                  Strategy const& strategy)
+    void get_properties_of_border(Strategy const& strategy)
     {
         m_has_envelope = calculate_envelope(m_envelope, strategy);
         if (m_has_envelope)
@@ -179,24 +172,19 @@ struct piece_border
             // Take roundings into account, enlarge box
             geometry::detail::expand_by_epsilon(m_envelope);
         }
-        if (! ring_or_original_empty() && is_point_buffer)
-        {
-            // Determine min/max radius
-            calculate_radii(center, m_ring->begin() + m_begin, m_ring->begin() + m_end);
-        }
     }
 
     template <typename Strategy>
-    void get_properties_of_offsetted_ring_part(Strategy const& strategy)
+    void get_properties_of_offsetted_ring_part(Strategy const& strategy, bool check_convex = true)
     {
-        if (! ring_or_original_empty())
+        if (has_border())
         {
-            m_is_convex = is_convex(strategy);
+            m_is_convex = check_convex && is_convex(strategy);
             check_monotonicity(m_ring->begin() + m_begin, m_ring->begin() + m_end);
         }
     }
 
-    void set_offsetted(Ring const& ring, std::size_t begin, std::size_t end)
+    void set_offsetted(Ring const& ring, std::size_t begin, std::size_t end, bool is_closed = false)
     {
         BOOST_GEOMETRY_ASSERT(begin <= end);
         BOOST_GEOMETRY_ASSERT(begin < boost::size(ring));
@@ -205,6 +193,7 @@ struct piece_border
         m_ring = std::addressof(ring);
         m_begin = begin;
         m_end = end;
+        m_is_closed = is_closed;
     }
 
     void add_original_point(Point const& point)
@@ -217,7 +206,7 @@ struct piece_border
     bool calculate_envelope(Box& envelope, Strategy const& strategy) const
     {
         geometry::assign_inverse(envelope);
-        if (ring_or_original_empty())
+        if (!has_border())
         {
             return false;
         }
@@ -228,12 +217,14 @@ struct piece_border
 
 
     // Whatever the return value, the state should be checked.
-    template <typename TurnPoint, typename State>
+    template <typename TurnPoint, typename State,
+              typename Winding = geometry::strategy::buffer::turn_in_ring_winding<coordinate_type>>
     bool point_on_piece(TurnPoint const& point,
                         bool one_sided, bool is_linear_end_point,
-                        State& state, bool is_exposed_start, bool is_exposed_end) const
+                        State& state, bool is_exposed_start, bool is_exposed_end,
+                        Winding const& tir = Winding{}) const
     {
-        if (ring_or_original_empty())
+        if (!has_border())
         {
             return false;
         }
@@ -243,8 +234,6 @@ struct piece_border
         // then the original part (one segment, if any), then the other helper
         // part (one segment), and only then the offsetted part
         // (probably more segments, check monotonicity)
-        geometry::strategy::buffer::turn_in_ring_winding<coordinate_type> tir;
-
         Point const offsetted_front = *(m_ring->begin() + m_begin);
         Point const offsetted_back = *(m_ring->begin() + m_end - 1);
 
@@ -296,10 +285,10 @@ struct piece_border
         return true;
     }
 
-    //! Returns true if empty (no ring, or no points, or no original)
-    bool ring_or_original_empty() const
+    bool has_border() const
     {
-        return m_ring == NULL || m_begin >= m_end || m_original_size == 0;
+        // A point buffer already has a closed boundary, without helper segments.
+        return m_ring != nullptr && m_begin < m_end && (m_is_closed || m_original_size != 0);
     }
 
 private :
@@ -329,14 +318,18 @@ private :
         // Move iterators if the offsetted ring is monotonic increasing or decreasing
         if (m_is_monotonic_increasing)
         {
-            if (! get_range_around(begin, end, point, geometry::less<Point, 0>(), it, beyond))
+            auto const less = [](auto const& a, auto const& b)
+            { return TiRStrategy::template compare<0>(a, b) < 0; };
+            if (! get_range_around(begin, end, point, less, it, beyond))
             {
                 return true;
             }
         }
         else if (m_is_monotonic_decreasing)
         {
-            if (! get_range_around(begin, end, point, geometry::greater<Point, 0>(), it, beyond))
+            auto const greater = [](auto const& a, auto const& b)
+            { return TiRStrategy::template compare<0>(a, b) > 0; };
+            if (! get_range_around(begin, end, point, greater, it, beyond))
             {
                 return true;
             }
@@ -373,12 +366,25 @@ private :
     template <typename Strategy>
     bool is_convex(Strategy const& strategy) const
     {
-        if (ring_or_original_empty())
+        if (!has_border())
         {
             // Convexity is undetermined, and for this case it does not matter,
             // because it is only used for optimization in point_on_piece,
             // but that is not called if the piece border is not valid
             return false;
+        }
+
+        if (m_is_closed)
+        {
+            if (m_end - m_begin < 4)
+            {
+                return false;
+            }
+            auto const first = m_ring->begin() + m_begin;
+            auto const beyond = m_ring->begin() + m_end;
+            Point previous = *(beyond - 2);
+            Point current = *first;
+            return is_convex(previous, current, first + 1, beyond, strategy);
         }
 
         if (m_end - m_begin <= 2)
@@ -473,35 +479,6 @@ private :
         for (It previous = it++; it != end; ++previous, ++it)
         {
             step_for_monotonicity<0>(*previous, *it);
-        }
-    }
-
-    template <typename It>
-    inline void calculate_radii(Point const& center, It begin, It end)
-    {
-        using segment_type = geometry::model::referring_segment<Point const>;
-
-        bool first = true;
-
-        // An offsetted point-buffer ring around a point is supposed to be closed,
-        // therefore walking from start to end is fine.
-        It it = begin;
-        for (It previous = it++; it != end; ++previous, ++it)
-        {
-            Point const& p0 = *previous;
-            Point const& p1 = *it;
-            segment_type const s(p0, p1);
-            radius_type const d = geometry::comparable_distance(center, s);
-
-            if (first || d < m_min_comparable_radius)
-            {
-                m_min_comparable_radius = d;
-            }
-            if (first || d > m_max_comparable_radius)
-            {
-                m_max_comparable_radius = d;
-            }
-            first = false;
         }
     }
 

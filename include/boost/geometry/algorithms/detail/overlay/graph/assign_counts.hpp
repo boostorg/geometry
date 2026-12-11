@@ -95,24 +95,18 @@ void assign_counts(Turn& turn)
         assign_for(op1, op2, [](auto& enriched, auto count) { enriched.count_left_incoming = count; });
     };
 
-    auto assign_right_incoming_for = [&assign_for](counts_per_op_t const& op1, counts_per_op_t op2)
-    {
-        assign_for(op1, op2, [](auto& enriched, auto count) { enriched.count_right_incoming = count; });
-    };
-
     if (turn.combination(operation_intersection, operation_union))
     {
         assign_left_for({operation_union, 0}, {operation_intersection, 1});
         assign_right_for({operation_union, 1}, {operation_intersection, 2});
 
         // For i/u (either originating from a "cross" or from a touch, but the segments cross
-        // one another), the incoming counts can be assigned.
+        // one another), the incoming count on the left can be assigned.
 
         // For other operations, this is not trivial (without retrieving the geometry).
         // It is only necessary for some collinear cases to see how they arrive at the target.
         // If it is not available, distance ahead is used.
         assign_left_incoming_for({operation_union, 1}, {operation_intersection, 0});
-        assign_right_incoming_for({operation_union, 2}, {operation_intersection, 1});
     }
     else if (turn.combination(operation_blocked, operation_union))
     {

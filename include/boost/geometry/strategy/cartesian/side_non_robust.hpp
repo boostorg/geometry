@@ -12,7 +12,6 @@
 
 #include <boost/geometry/util/select_most_precise.hpp>
 #include <boost/geometry/util/select_calculation_type.hpp>
-#include <boost/geometry/util/precise_math.hpp>
 
 #include <boost/geometry/arithmetic/determinant.hpp>
 

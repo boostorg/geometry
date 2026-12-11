@@ -15,6 +15,7 @@
 
 #include <boost/geometry/geometries/register/ring.hpp>
 #include <boost/geometry/geometries/register/linestring.hpp>
+#include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 
 
 static std::string const simplex
@@ -302,6 +303,10 @@ void test_all()
     test_one<polygon_type, polygon_type>("square_simplex04", square_simplex, join_miter, end_flat, 0.0400, -0.4);
     test_one<polygon_type, polygon_type>("square_simplex05", square_simplex, join_miter, end_flat, 0.0, -0.5);
     test_one<polygon_type, polygon_type>("square_simplex06", square_simplex, join_miter, end_flat, 0.0, -0.6);
+
+    test_one<polygon_type, polygon_type>("collapsed_hole_miter",
+            "POLYGON((96 0,96 96,0 96,0 0,96 0),(20 60,16 60,24 54,24 51,12 60,12 66,20 60))",
+            bg::strategy::buffer::join_miter(5.0), end_flat, 1, 0, 14400.0, 12.0);
 
     test_one<polygon_type, polygon_type>("concave_simplex", concave_simplex, join_round, end_flat, 14.5616, 0.5);
     test_one<polygon_type, polygon_type>("concave_simplex", concave_simplex, join_miter, end_flat, 16.3861, 0.5);
@@ -964,6 +969,23 @@ void test_different()
     }
 }
 
+void test_exact_shrinking_buffer()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using polygon = bg::model::polygon<point, false>;
+    auto input = bg::from_wkt<polygon>(issue_1262);
+    bg::correct(input);
+    bg::model::multi_polygon<polygon> out;
+    namespace sb = bg::strategy::buffer;
+    bg::buffer(input, out, sb::distance_symmetric<double>{-1}, sb::side_straight{},
+        sb::join_round{4}, sb::end_round{4}, sb::point_square{},
+        bg::strategies::relate::cartesian_exact<double>{});
+    BOOST_CHECK_EQUAL(out.size(), 1u);
+    BOOST_CHECK_CLOSE(bg::area(out), 8.9161, 0.01);
+    std::string reason;
+    BOOST_CHECK_MESSAGE(check_binary_polygon_validity(out, reason, std::true_type{}), reason);
+}
+
 int test_main(int, char* [])
 {
     BoostGeometryWriteTestConfiguration();
@@ -995,6 +1017,7 @@ int test_main(int, char* [])
 #endif
 
     test_different();
+    test_exact_shrinking_buffer();
 
     return 0;
 }

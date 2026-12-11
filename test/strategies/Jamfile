@@ -21,6 +21,23 @@ test-suite boost-geometry-strategies
     [ run buffer_join.cpp                    : : : : strategies_buffer_join ]
     [ run buffer_join_geo.cpp                : : : : strategies_buffer_join_geo ]
     [ run buffer_side_straight.cpp           : : : : strategies_buffer_side_straight ]
+    [ run cartesian_exact_arithmetic.cpp     : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                : strategies_cartesian_exact_arithmetic ]
+    [ run cartesian_exact_arithmetic.cpp     : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                  <define>BOOST_GEOMETRY_TEST_FORCE_EXACT_FALLBACK
+                                                : strategies_fallback_cartesian_exact_arithmetic ]
+    [ run cartesian_exact_boxes.cpp          : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                : strategies_cartesian_exact_boxes ]
+    [ run cartesian_exact_collections.cpp    : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                  <toolset>msvc:<cxxflags>/permissive-
+                                                : strategies_cartesian_exact_collections ]
+    [ run cartesian_exact_topology.cpp       : : : <toolset>clang:<cxxflags>-ffp-contract=off
+                                                  <toolset>gcc:<cxxflags>-ffp-contract=off
+                                                : strategies_cartesian_exact_topology ]
     [ run cross_track.cpp                    : : : : strategies_cross_track ]
     [ run crossings_multiply.cpp             : : : : strategies_crossings_multiply ]
     [ run distance_default_result.cpp        : : : : strategies_distance_default_result ]

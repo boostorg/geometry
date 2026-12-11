@@ -16,6 +16,8 @@
 
 //#define BOOST_GEOMETRY_ALLOW_INCONSISTENT_ORIENTATION
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <iostream>
 #include <type_traits>
@@ -1291,6 +1293,51 @@ BOOST_AUTO_TEST_CASE( test_is_valid_multipolygon )
     test_open_multipolygons<point_type, false>();
 }
 
+
+#ifdef BOOST_GEOMETRY_DETAIL_HAS_CARTESIAN_EXACT_DEFAULT
+BOOST_AUTO_TEST_CASE( test_exact_cartesian_validity )
+{
+    using point = bg::model::point<double, 2, bg::cs::cartesian>;
+    double const next = std::nextafter(1.0, 2.0);
+    bg::model::ring<point> const unclosed{{1, 1}, {1, 2}, {2, 2}, {2, 1}, {next, 1}};
+    bg::validity_failure_type failure;
+    BOOST_CHECK(!bg::is_valid(unclosed, failure));
+    BOOST_CHECK_EQUAL(failure, bg::failure_not_closed);
+
+    bg::model::box<point> const narrow(point(1, 0), point(next, 1));
+    bg::model::box<point> const inverted(point(next, 0), point(1, 1));
+    BOOST_CHECK(bg::is_valid(narrow));
+    BOOST_CHECK(!bg::is_valid(inverted, failure));
+    BOOST_CHECK_EQUAL(failure, bg::failure_wrong_corner_order);
+}
+
+BOOST_AUTO_TEST_CASE( test_exact_cartesian_validity_order )
+{
+    using point = bg::model::point<double, 2, bg::cs::cartesian>;
+    using multipolygon = bg::model::multi_polygon<bg::model::polygon<point>>;
+    auto const advance = [](auto& ring)
+    {
+        std::rotate(ring.begin(), ring.begin() + 1, ring.end() - 1);
+        ring.back() = ring.front();
+    };
+    auto const check = [&](char const* wkt, bool expected)
+    {
+        auto geometry = from_wkt<multipolygon>(wkt);
+        for (unsigned order = 0; order < 2; ++order)
+        {
+            auto& first = bg::exterior_ring(geometry.front());
+            auto& second = bg::exterior_ring(geometry.back());
+            for (std::size_t i = 1; i < first.size(); ++i, advance(first))
+                for (std::size_t j = 1; j < second.size(); ++j, advance(second))
+                    BOOST_CHECK_EQUAL(bg::is_valid(geometry), expected);
+            std::swap(geometry.front(), geometry.back());
+        }
+    };
+    check("MULTIPOLYGON(((-2 -0.1,-2 1.5,2 1.5,2 -1.5,-1.99999999 -1.5,-0.5 -1.49999999,-2 -0.1)),"
+          "((-1.99999999 -1.5,-2 -1.5,-2 -0.1,-1.99999999 -1.5)))", true); // #1288
+    check("MULTIPOLYGON(((0 0,0 4,4 4,4 0,0 0)),((2 -1,2 3,6 3,6 -1,2 -1)))", false);
+}
+#endif
 
 template <typename CoordinateType, typename Geometry>
 inline void check_one(Geometry const& geometry)

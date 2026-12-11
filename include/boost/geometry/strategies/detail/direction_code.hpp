@@ -12,8 +12,8 @@
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_DIRECTION_CODE_HPP
-#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_DIRECTION_CODE_HPP
+#ifndef BOOST_GEOMETRY_STRATEGIES_DETAIL_DIRECTION_CODE_HPP
+#define BOOST_GEOMETRY_STRATEGIES_DETAIL_DIRECTION_CODE_HPP
 
 
 #include <type_traits>
@@ -32,7 +32,7 @@ namespace boost { namespace geometry
 
 
 #ifndef DOXYGEN_NO_DETAIL
-namespace detail
+namespace strategies { namespace detail
 {
 
 template <typename CSTag>
@@ -70,7 +70,7 @@ struct direction_code_impl<cartesian_tag>
         // If the specified point is located on top of b, it returns 0.
 
         line_type const line
-            = detail::make::make_perpendicular_line<calc_t>(segment_a,
+            = geometry::detail::make::make_perpendicular_line<calc_t>(segment_a,
                 segment_b, segment_b);
 
         if (arithmetic::is_degenerate(line))
@@ -92,9 +92,9 @@ struct direction_code_impl<spherical_equatorial_tag>
                             Point2 const& p)
     {
         {
-            using units_sa_t =  typename cs_angular_units<PointSegmentA>::type;
-            using units_sb_t =  typename cs_angular_units<PointSegmentB>::type;
-            using units_p_t = typename cs_angular_units<Point2>::type;
+            using units_sa_t = typename geometry::detail::cs_angular_units<PointSegmentA>::type;
+            using units_sb_t = typename geometry::detail::cs_angular_units<PointSegmentB>::type;
+            using units_p_t = typename geometry::detail::cs_angular_units<Point2>::type;
             BOOST_GEOMETRY_STATIC_ASSERT(
                 (std::is_same<units_sa_t, units_sb_t>::value),
                 "Not implemented for different units.",
@@ -110,7 +110,7 @@ struct direction_code_impl<spherical_equatorial_tag>
         using coor_p_t = coordinate_type_t<Point2>;
 
         // Declare unit type (equal for all types) and calc type (coerced to most precise)
-        using units_t = typename cs_angular_units<Point2>::type;
+        using units_t = typename geometry::detail::cs_angular_units<Point2>::type;
         using calc_t = typename geometry::select_coordinate_type
             <
                 PointSegmentA, PointSegmentB, Point2
@@ -212,12 +212,12 @@ struct direction_code_impl<spherical_polar_tag>
         using constants_sa_t = math::detail::constants_on_spheroid
             <
                 coordinate_type_t<PointSegmentA>,
-                typename cs_angular_units<PointSegmentA>::type
+                typename geometry::detail::cs_angular_units<PointSegmentA>::type
             >;
         using constants_p_t = math::detail::constants_on_spheroid
             <
                 coordinate_type_t<Point2>,
-                typename cs_angular_units<Point2>::type
+                typename geometry::detail::cs_angular_units<Point2>::type
             >;
 
         geometry::set<1>(segment_a,
@@ -279,10 +279,10 @@ inline int direction_code(PointSegmentA const& segment_a, PointSegmentB const& s
 }
 
 
-} // namespace detail
+}} // namespace strategies::detail
 #endif //DOXYGEN_NO_DETAIL
 
 
 }} // namespace boost::geometry
 
-#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_DIRECTION_CODE_HPP
+#endif // BOOST_GEOMETRY_STRATEGIES_DETAIL_DIRECTION_CODE_HPP

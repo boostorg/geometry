@@ -21,9 +21,11 @@
 #include <boost/core/ignore_unused.hpp>
 #include <boost/range/size.hpp>
 
-#include <boost/geometry/algorithms/detail/overlay/get_turn_info_helpers.hpp>
+#include <boost/geometry/algorithms/detail/overlay/get_turn_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/overlay_type.hpp>
 #include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
+#include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
+#include <boost/geometry/algorithms/detail/overlay/do_reverse.hpp>
 #include <boost/geometry/algorithms/detail/relate/boundary_checker.hpp>
 #include <boost/geometry/algorithms/not_implemented.hpp>
 
@@ -368,6 +370,45 @@ inline bool turn_on_the_same_ip(Turn const& prev_turn, Turn const& curr_turn,
     return detail::equals::equals_point_point(prev_turn.point, curr_turn.point, strategy);
 }
 
+template <std::size_t OpId, typename Turn, typename Geometry, typename Strategy>
+inline bool turn_starts_segment(Turn const& turn, Geometry const& geometry, Strategy const& strategy)
+{
+    auto const& source = detail::sub_range(geometry, turn.operations[OpId].seg_id);
+    using range_type = typename std::remove_reference<decltype(source)>::type;
+    detail::closed_clockwise_view<range_type, geometry::closure<range_type>::value,
+        geometry::point_order<Geometry>::value> view(source);
+    auto const index = turn.operations[OpId].seg_id.segment_index;
+    return detail::equals::equals_point_point(range::at(view, index), turn.point, strategy);
+}
+
+template <std::size_t OpId, typename Turn, typename Geometry, typename Strategy>
+inline bool turn_on_the_same_ip(Turn const& prev_turn, Turn const& curr_turn,
+                                Geometry const&, Strategy const& strategy, std::true_type)
+{
+    return turn_on_the_same_ip<OpId>(prev_turn, curr_turn, strategy);
+}
+
+template <std::size_t OpId, typename Turn, typename Geometry, typename Strategy>
+inline bool turn_on_the_same_ip(Turn const& prev_turn, Turn const& curr_turn,
+                                Geometry const& geometry, Strategy const& strategy, std::false_type)
+{
+    auto const& previous = prev_turn.operations[OpId].seg_id;
+    auto const& current = curr_turn.operations[OpId].seg_id;
+    if (previous.multi_index != current.multi_index || previous.ring_index != current.ring_index) return false;
+    if (previous.segment_index != current.segment_index
+        && (previous.segment_index + 1 != current.segment_index
+            || !turn_starts_segment<OpId>(curr_turn, geometry, strategy))) return false;
+    return detail::equals::equals_point_point(prev_turn.point, curr_turn.point, strategy);
+}
+
+template <std::size_t OpId, typename Turn, typename Geometry, typename Strategy>
+inline bool turn_on_the_same_ip(Turn const& prev_turn, Turn const& curr_turn,
+                                Geometry const& geometry, Strategy const& strategy)
+{
+    return turn_on_the_same_ip<OpId>(prev_turn, curr_turn, geometry, strategy,
+        strategies::detail::stores_fraction<typename Turn::segment_ratio_type>());
+}
+
 template <typename IntersectionPoint, typename OperationInfo, typename Geometry, typename Strategy>
 inline bool is_ip_on_segment(IntersectionPoint const& ip, OperationInfo const& operation,
                              Geometry const& geometry, Strategy const& strategy)
@@ -381,6 +422,29 @@ inline bool is_ip_on_segment(IntersectionPoint const& ip, OperationInfo const& o
     auto const index = operation.seg_id.segment_index;
     point_in_segment.apply(ip, range::at(view, index), range::at(view, index + 1), state);
     return point_in_segment.result(state) == 0;
+}
+
+template <typename Strategy>
+using recheck_crossings = std::integral_constant<bool,
+    overlay::areal_verify_policy<Strategy>::use_side_verification>;
+
+template <std::size_t OpId, typename Turn, typename Geometry1, typename Geometry2,
+          typename Strategy, std::enable_if_t<recheck_crossings<Strategy>::value, int> = 0>
+inline bool crossing_off_segments(Turn const& turn, Geometry1 const& a, Geometry2 const& b,
+                                  Strategy const& first, Strategy const& second)
+{
+    return !is_ip_on_segment(turn.point, turn.operations[OpId], a, first)
+        || !is_ip_on_segment(turn.point, turn.operations[1 - OpId], b, second);
+}
+
+// Verified contacts lie on both producing segments, even if the eventual
+// output coordinates would round away from them.
+template <std::size_t OpId, typename Turn, typename Geometry1, typename Geometry2,
+          typename Strategy, std::enable_if_t<!recheck_crossings<Strategy>::value, int> = 0>
+inline bool crossing_off_segments(Turn const&, Geometry1 const&, Geometry2 const&,
+                                  Strategy const&, Strategy const&)
+{
+    return false;
 }
 
 template <typename IntersectionPoint, typename OperationInfo, typename BoundaryChecker>

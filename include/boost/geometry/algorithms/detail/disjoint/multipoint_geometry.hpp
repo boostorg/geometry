@@ -43,6 +43,7 @@
 #include <boost/geometry/algorithms/dispatch/disjoint.hpp>
 
 #include <boost/geometry/policies/compare.hpp>
+#include <boost/geometry/strategies/detail/point_topology.hpp>
 
 
 // TEMP
@@ -65,14 +66,10 @@ class multipoint_multipoint
 private:
     template <typename Iterator, typename Strategy>
     class unary_not_disjoint_predicate
-        : geometry::less<void, -1, Strategy>
     {
-    private:
-        using less_type = geometry::less<void, -1, Strategy>;
-
     public:
-        unary_not_disjoint_predicate(Iterator first, Iterator last)
-            : less_type(), m_first(first), m_last(last)
+        unary_not_disjoint_predicate(Iterator first, Iterator last, Strategy const& strategy)
+            : m_first(first), m_last(last), m_less(strategy)
         {}
 
         template <typename Point>
@@ -81,28 +78,28 @@ private:
             return std::binary_search(m_first,
                                       m_last,
                                       point,
-                                      static_cast<less_type const&>(*this));
+                                      m_less);
         }
 
     private:
         Iterator m_first, m_last;
+        strategies::detail::point_topology<Strategy> m_less;
     };
 
 public:
     template <typename MultiPoint1, typename MultiPoint2, typename Strategy>
     static inline bool apply(MultiPoint1 const& multipoint1,
                              MultiPoint2 const& multipoint2,
-                             Strategy const&)
+                             Strategy const& strategy)
     {
         BOOST_GEOMETRY_ASSERT( boost::size(multipoint1) <= boost::size(multipoint2) );
 
-        using less_type = geometry::less<void, -1, Strategy>;
         using point1_type = typename boost::range_value<MultiPoint1>::type;
 
         std::vector<point1_type> points1(boost::begin(multipoint1),
                                          boost::end(multipoint1));
 
-        std::sort(points1.begin(), points1.end(), less_type());
+        std::sort(points1.begin(), points1.end(), strategies::detail::point_topology<Strategy>(strategy));
 
         using predicate_type = unary_not_disjoint_predicate
             <
@@ -112,7 +109,7 @@ public:
 
         return none_of(boost::begin(multipoint2),
                        boost::end(multipoint2),
-                       predicate_type(points1.begin(), points1.end()));
+                       predicate_type(points1.begin(), points1.end(), strategy));
     }
 };
 

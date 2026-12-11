@@ -17,6 +17,7 @@
 
 #include <boost/geometry/algorithms/detail/gc_make_rtree.hpp>
 #include <boost/geometry/algorithms/detail/intersection/interface.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 #include <boost/geometry/views/detail/geometry_collection_view.hpp>
 
 
@@ -54,44 +55,44 @@ struct gc_can_convert_element
 
 template
 <
-    typename GC, typename Multi,
+    typename GC, typename Multi, typename Strategy,
     std::enable_if_t<gc_can_move_element<GC, Multi>::value, int> = 0
 >
-inline void gc_move_one_elem_multi_back(GC& gc, Multi&& multi)
+inline void gc_move_one_elem_multi_back(GC& gc, Multi&& multi, Strategy const&)
 {
     range::emplace_back(gc, std::move(*boost::begin(multi)));
 }
 
 template
 <
-    typename GC, typename Multi,
+    typename GC, typename Multi, typename Strategy,
     std::enable_if_t<! gc_can_move_element<GC, Multi>::value && gc_can_convert_element<GC, Multi>::value, int> = 0
 >
-inline void gc_move_one_elem_multi_back(GC& gc, Multi&& multi)
+inline void gc_move_one_elem_multi_back(GC& gc, Multi&& multi, Strategy const& strategy)
 {
     typename gc_can_convert_element<GC, Multi>::found_type single_out;
-    geometry::convert(*boost::begin(multi), single_out);
+    geometry::detail::conversion::convert_output(*boost::begin(multi), single_out, strategy);
     range::emplace_back(gc, std::move(single_out));
 }
 
 template
 <
-    typename GC, typename Multi,
+    typename GC, typename Multi, typename Strategy,
     std::enable_if_t<! gc_can_move_element<GC, Multi>::value && ! gc_can_convert_element<GC, Multi>::value, int> = 0
 >
-inline void gc_move_one_elem_multi_back(GC& gc, Multi&& multi)
+inline void gc_move_one_elem_multi_back(GC& gc, Multi&& multi, Strategy const&)
 {
     range::emplace_back(gc, std::move(multi));
 }
 
-template <typename GC, typename Multi>
-inline void gc_move_multi_back(GC& gc, Multi&& multi)
+template <typename GC, typename Multi, typename Strategy>
+inline void gc_move_multi_back(GC& gc, Multi&& multi, Strategy const& strategy)
 {
     if (! boost::empty(multi))
     {
         if (boost::size(multi) == 1)
         {
-            gc_move_one_elem_multi_back(gc, std::move(multi));
+            gc_move_one_elem_multi_back(gc, std::move(multi), strategy);
         }
         else
         {
@@ -155,9 +156,9 @@ struct intersection
             return true;
         }, geometry1);
 
-        detail::intersection::gc_move_multi_back(geometry_out, boost::get<0>(out));
-        detail::intersection::gc_move_multi_back(geometry_out, boost::get<1>(out));
-        detail::intersection::gc_move_multi_back(geometry_out, boost::get<2>(out));
+        detail::intersection::gc_move_multi_back(geometry_out, boost::get<0>(out), strategy);
+        detail::intersection::gc_move_multi_back(geometry_out, boost::get<1>(out), strategy);
+        detail::intersection::gc_move_multi_back(geometry_out, boost::get<2>(out), strategy);
 
         return result;
     }
@@ -169,9 +170,9 @@ private:
     {
         bool result = false;
 
-        using box1_t = detail::gc_make_rtree_box_t<G1>;
+        using box1_t = detail::gc_make_rtree_box_t<G1, Strategy>;
         box1_t b1 = geometry::return_envelope<box1_t>(g1, strategy);
-        detail::expand_by_epsilon(b1);
+        strategy.expand_search_envelope(b1);
 
         for (auto qit = rtree2.qbegin(index::intersects(b1)); qit != rtree2.qend(); ++qit)
         {

@@ -29,6 +29,7 @@
 #include <boost/geometry/geometries/adapted/boost_variant.hpp>
 #include <boost/geometry/geometries/concepts/check.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
+#include <boost/geometry/algorithms/detail/relate/default_predicate.hpp>
 #include <boost/geometry/strategies/detail.hpp>
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
@@ -192,17 +193,11 @@ struct crosses<default_strategy, false>
                              Geometry2 const& geometry2,
                              default_strategy)
     {
-        //typedef typename strategies::crosses::services::default_strategy
-        typedef typename strategies::relate::services::default_strategy
-            <
-                Geometry1,
-                Geometry2
-            >::type strategy_type;
-
-        return crosses
-            <
-                strategy_type
-            >::apply(geometry1, geometry2, strategy_type());
+        return detail::relate::default_predicate<detail::de9im::static_mask_crosses_type>(
+            geometry1, geometry2, [](auto const& a, auto const& b, auto const& strategy)
+            {
+                return crosses<std::decay_t<decltype(strategy)>>::apply(a, b, strategy);
+            });
     }
 };
 

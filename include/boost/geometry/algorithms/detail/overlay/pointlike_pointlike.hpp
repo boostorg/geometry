@@ -35,6 +35,7 @@
 #include <boost/geometry/core/tags.hpp>
 
 #include <boost/geometry/policies/compare.hpp>
+#include <boost/geometry/strategies/detail/point_topology.hpp>
 
 #include <boost/geometry/util/constexpr.hpp>
 
@@ -255,8 +256,6 @@ struct multipoint_multipoint_point
                                        OutputIterator oit,
                                        Strategy const& strategy)
     {
-        using less_type = geometry::less<void, -1, Strategy>;
-
         if BOOST_GEOMETRY_CONSTEXPR (OverlayType != overlay_difference)
         {
             if (boost::size(multipoint1) > boost::size(multipoint2))
@@ -273,7 +272,7 @@ struct multipoint_multipoint_point
         std::vector<point2_type> points2(boost::begin(multipoint2),
                                          boost::end(multipoint2));
 
-        less_type const less = less_type();
+        strategies::detail::point_topology<Strategy> const less(strategy);
         std::sort(points2.begin(), points2.end(), less);
 
         for (auto it1 = boost::begin(multipoint1); it1 != boost::end(multipoint1); ++it1)

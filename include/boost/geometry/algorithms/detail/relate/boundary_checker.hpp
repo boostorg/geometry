@@ -21,6 +21,7 @@
 #include <boost/geometry/geometries/helper_geometry.hpp>
 
 #include <boost/geometry/policies/compare.hpp>
+#include <boost/geometry/strategies/detail/point_topology.hpp>
 
 #include <boost/geometry/strategies/relate/cartesian.hpp>
 #include <boost/geometry/strategies/relate/geographic.hpp>
@@ -153,7 +154,7 @@ public:
     template <typename Point>
     bool is_endpoint_boundary(Point const& pt) const
     {
-        using less_type = geometry::less<void, -1, Strategy>;
+        strategies::detail::point_topology<Strategy> const less(m_strategy);
 
         auto const multi_count = boost::size(m_geometry);
 
@@ -169,7 +170,7 @@ public:
 
             copy_boundary_points_of_mls(m_geometry, m_strategy, m_boundary_points);
 
-            std::sort(m_boundary_points.begin(), m_boundary_points.end(), less_type());
+            std::sort(m_boundary_points.begin(), m_boundary_points.end(), less);
 
             m_is_filled = true;
         }
@@ -179,7 +180,7 @@ public:
         auto const equal_range = std::equal_range(m_boundary_points.begin(),
                                                   m_boundary_points.end(),
                                                   pt,
-                                                  less_type());
+                                                  less);
 
         std::size_t const equal_points_count = boost::size(equal_range);
         return equal_points_count % 2 != 0;// && equal_points_count > 0; // the number is odd and > 0

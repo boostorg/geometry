@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <set>
 
 #include <boost/core/ignore_unused.hpp>
@@ -26,12 +27,15 @@
 #include <boost/range/size.hpp>
 #include <boost/range/value_type.hpp>
 
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 #include <boost/geometry/core/assert.hpp>
+#include <boost/geometry/core/closure.hpp>
 #include <boost/geometry/core/coordinate_type.hpp>
 #include <boost/geometry/core/point_type.hpp>
 
 #include <boost/geometry/algorithms/covered_by.hpp>
 #include <boost/geometry/algorithms/envelope.hpp>
+#include <boost/geometry/algorithms/remove_spikes.hpp>
 
 #include <boost/geometry/strategies/buffer.hpp>
 
@@ -41,7 +45,7 @@
 #include <boost/geometry/algorithms/detail/buffer/buffered_ring.hpp>
 #include <boost/geometry/algorithms/detail/buffer/buffer_policies.hpp>
 #include <boost/geometry/algorithms/detail/overlay/cluster_info.hpp>
-#include <boost/geometry/algorithms/detail/overlay/get_properties_ahead.hpp>
+#include <boost/geometry/algorithms/detail/overlay/graph/compare_continuations.hpp>
 #include <boost/geometry/algorithms/detail/overlay/handle_colocations.hpp>
 #include <boost/geometry/algorithms/detail/buffer/get_piece_turns.hpp>
 #include <boost/geometry/algorithms/detail/buffer/piece_border.hpp>
@@ -61,6 +65,7 @@
 #include <boost/geometry/algorithms/detail/partition.hpp>
 #include <boost/geometry/algorithms/detail/sections/sectionalize.hpp>
 #include <boost/geometry/algorithms/detail/sections/section_box_policies.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
 
 #include <boost/geometry/views/detail/closed_clockwise_view.hpp>
 #include <boost/geometry/views/enumerate_view.hpp>
@@ -74,6 +79,34 @@ namespace boost { namespace geometry
 #ifndef DOXYGEN_NO_DETAIL
 namespace detail { namespace buffer
 {
+
+template <typename Polygon, typename Side>
+void remove_rounded_backtracks(Polygon& polygon, Side const& side)
+{
+    auto const spike_or_equal = [&side](auto const& a, auto const& b, auto const& c)
+    {
+        return side.apply(a, b, c) == 0 && side.direction_code(a, b, c) < 1;
+    };
+    using cleanup = geometry::detail::remove_spikes::range_remove_spikes;
+    cleanup::apply_with_predicate(geometry::exterior_ring(polygon), spike_or_equal);
+
+    auto&& holes = geometry::interior_rings(polygon);
+    using ring = geometry::ring_type_t<Polygon>;
+    constexpr auto minimum_size = core_detail::closure::minimum_ring_size<geometry::closure<ring>::value>::value;
+    auto dest = boost::begin(holes);
+    auto const end = boost::end(holes);
+    for (auto it = dest; it != end; ++it)
+    {
+        cleanup::apply_with_predicate(*it, spike_or_equal);
+        if (boost::size(*it) >= minimum_size)
+        {
+            if (it != dest)
+                *dest = std::move(*it);
+            ++dest;
+        }
+    }
+    geometry::range::resize(holes, std::distance(boost::begin(holes), dest));
+}
 
 
 /*
@@ -123,7 +156,8 @@ template
 <
     typename Ring,
     typename Strategy,
-    typename DistanceStrategy
+    typename DistanceStrategy,
+    typename GenerationStrategy = Strategy
 >
 struct buffered_piece_collection
 {
@@ -134,17 +168,17 @@ struct buffered_piece_collection
     using clockwise_ring_type = geometry::model::ring<point_type>;
 
     using box_type = geometry::model::box<point_type>;
+    using turn_box_type = typename strategies::relate::services::box_type<Strategy, point_type>::type;
+    using turn_point_type = typename strategies::relate::services::intersection_point_type<Strategy, point_type>::type;
+    using working_ring = typename strategies::relate::services::overlay_output_type<Strategy, Ring>::type;
+    using implicit_turns = std::integral_constant<bool, !std::is_same<working_ring, Ring>::value>;
 
     using buffer_turn_info_type = buffer_turn_info
     <
-        point_type,
-        typename segment_ratio_type<point_type>::type
-    >;
-
-    using buffer_turn_operation_type = buffer_turn_operation
-    <
-        point_type,
-        typename segment_ratio_type<point_type>::type
+        turn_point_type,
+        typename strategies::relate::services::segment_ratio_type<Strategy, turn_point_type>::type,
+        std::conditional_t<implicit_turns::value, void, geometry::coordinate_type_t<turn_point_type>>,
+        std::conditional_t<implicit_turns::value, turn_box_type, void>
     >;
 
     using turn_vector_type = std::vector<buffer_turn_info_type>;
@@ -187,9 +221,6 @@ struct buffered_piece_collection
 
         point_type m_label_point;
 
-        // For a point buffer
-        point_type m_center;
-
         piece()
             : type(strategy::buffer::piece_type_unknown)
             , index(-1)
@@ -216,18 +247,15 @@ struct buffered_piece_collection
 
         inline original_ring(clockwise_ring_type const& ring,
                              bool is_interior, bool has_interiors,
-                             Strategy const& strategy)
+                             GenerationStrategy const& strategy)
             : m_ring(ring)
             , m_is_interior(is_interior)
             , m_has_interiors(has_interiors)
         {
             geometry::envelope(m_ring, m_box, strategy);
 
-            // create monotonic sections in x-dimension
-            // The dimension is critical because the direction is later used
-            // in the optimization for within checks using winding strategy
-            // and this strategy is scanning in x direction.
-            using dimensions = std::integer_sequence<std::size_t, 0>;
+            using search = decltype(std::declval<Strategy const&>().buffer_section());
+            using dimensions = std::integer_sequence<std::size_t, search::scan_axis>;
             geometry::sectionalize
                 <
                     false, dimensions
@@ -257,7 +285,7 @@ struct buffered_piece_collection
     std::vector<original_ring> original_rings;
     std::vector<point_type> m_linear_end_points;
 
-    buffered_ring_collection<Ring> traversed_rings;
+    buffered_ring_collection<working_ring> traversed_rings;
     segment_identifier current_segment_id;
 
     // Monotonic sections (used for offsetted rings around points)
@@ -274,14 +302,17 @@ struct buffered_piece_collection
     cluster_type m_clusters;
 
     Strategy m_strategy;
+    GenerationStrategy const& m_generation_strategy;
     DistanceStrategy m_distance_strategy;
 
     buffered_piece_collection(Strategy const& strategy,
-                              DistanceStrategy const& distance_strategy)
+                              DistanceStrategy const& distance_strategy,
+                              GenerationStrategy const& generation_strategy)
         : m_first_piece_index(-1)
         , m_deflate(false)
         , m_has_deflated(false)
         , m_strategy(strategy)
+        , m_generation_strategy(generation_strategy)
         , m_distance_strategy(distance_strategy)
     {}
 
@@ -338,7 +369,7 @@ struct buffered_piece_collection
 
         geometry::partition
             <
-                box_type,
+                turn_box_type,
                 include_turn_policy,
                 detail::partition::include_all_policy
             >::apply(m_turns, original_rings, visitor,
@@ -375,6 +406,8 @@ struct buffered_piece_collection
             // enumerated is const, but its value is a non-const reference
             auto& turn = enumerated.value;
             turn.turn_index = enumerated.index;
+            // A later refinement cannot invalidate an enclosure of the exact point.
+            turn.update_enclosure(turn.point, m_strategy);
 
             // Verify if a turn is a linear endpoint
             if (! turn.is_linear_end_point)
@@ -403,15 +436,16 @@ struct buffered_piece_collection
                 if (pc.type != strategy::buffer::buffered_concave)
                 {
                     border.set_offsetted(ring, pc.first_seg_id.segment_index,
-                                       pc.beyond_last_segment_index);
+                                       pc.beyond_last_segment_index,
+                                       pc.type == geometry::strategy::buffer::buffered_point);
                 }
 
                 // Calculate envelopes for piece borders
-                border.get_properties_of_border(pc.type == geometry::strategy::buffer::buffered_point,
-                                                pc.m_center, m_strategy);
+                border.get_properties_of_border(m_generation_strategy);
                 if (! pc.is_flat_end && ! pc.is_flat_start)
                 {
-                    border.get_properties_of_offsetted_ring_part(m_strategy);
+                    border.get_properties_of_offsetted_ring_part(m_strategy,
+                        !implicit_turns::value || pc.type != strategy::buffer::buffered_point);
                 }
             }
         }
@@ -432,14 +466,14 @@ struct buffered_piece_collection
                 > visitor(m_pieces, offsetted_rings, m_turns,
                           m_strategy);
 
-            detail::sectionalize::enlarge_sections(monotonic_sections, m_strategy);
+            detail::sectionalize::enlarge_sections(monotonic_sections, m_generation_strategy);
 
             geometry::partition
                 <
                     box_type
                 >::apply(monotonic_sections, visitor,
-                         detail::section::get_section_box<Strategy>(m_strategy),
-                         detail::section::overlaps_section_box<Strategy>(m_strategy));
+                         detail::section::get_section_box<GenerationStrategy>(m_generation_strategy),
+                         detail::section::overlaps_section_box<GenerationStrategy>(m_generation_strategy));
         }
 
         // This fixes the fact that sometimes wrong ix or xi turns are generated.
@@ -448,12 +482,23 @@ struct buffered_piece_collection
         // as long as they are removed before calculating turn indices.
         // It will also enhance performance a bit (no need to calculate point in original,
         // point in piece). Therefore we remove ii and xx as well.
+        bool const shrink_holes = m_has_deflated && !m_distance_strategy.negative();
         m_turns.erase(std::remove_if(m_turns.begin(), m_turns.end(),
-            [](auto const& turn)
+            [&](auto const& turn)
             {
                 bool const is_ix = turn.combination(overlay::operation_intersection, overlay::operation_blocked);
                 bool const is_ii = turn.both(overlay::operation_intersection);
-                return is_ix || is_ii || turn.blocked();
+                if (is_ix || is_ii || turn.blocked())
+                {
+                    return true;
+                }
+
+                auto const a = turn.operations[0].seg_id.multi_index;
+                auto const b = turn.operations[1].seg_id.multi_index;
+                // A shrinking hole cannot switch to another ring outside
+                // the original hole. Keep its self-turns to resolve collapse.
+                return shrink_holes && a != b
+                    && (outside_original_hole(turn.point, a) || outside_original_hole(turn.point, b));
             }),
             m_turns.end());
 
@@ -463,20 +508,33 @@ struct buffered_piece_collection
     inline void check_turn_in_pieces()
     {
         // Check if turns are inside pieces
+        bool const shrink_holes = m_has_deflated && !m_distance_strategy.negative();
+        auto const outside_hole = [&](auto const& point, signed_size_type index)
+        {
+            return shrink_holes && outside_original_hole(point, index);
+        };
         turn_in_piece_visitor
             <
                 geometry::cs_tag_t<point_type>,
-                turn_vector_type, cluster_type, piece_vector_type, DistanceStrategy, Strategy
-            > visitor(m_turns, m_clusters, m_pieces, m_distance_strategy, m_strategy);
+                turn_vector_type, cluster_type, piece_vector_type, DistanceStrategy, Strategy,
+                decltype(outside_hole)
+            > visitor(m_turns, m_clusters, m_pieces, m_distance_strategy, m_strategy, outside_hole);
 
         geometry::partition
             <
-                box_type
+                turn_box_type
             >::apply(m_turns, m_pieces, visitor,
                         turn_get_box<Strategy>(m_strategy),
                         turn_overlaps_box<Strategy>(m_strategy),
                         piece_get_box<Strategy>(m_strategy),
                         piece_overlaps_box<Strategy>(m_strategy));
+    }
+
+    bool outside_original_hole(turn_point_type const& point, signed_size_type ring_index) const
+    {
+        auto const& original = original_rings[ring_index];
+        return original.m_is_interior
+            && detail::within::point_in_geometry(point, original.m_ring, m_strategy) < 0;
     }
 
     inline void start_new_ring(bool deflate)
@@ -535,12 +593,6 @@ struct buffered_piece_collection
         {
             ring.back() = p;
         }
-    }
-
-    inline void set_piece_center(point_type const& center)
-    {
-        BOOST_GEOMETRY_ASSERT(! m_pieces.empty());
-        m_pieces.back().m_center = center;
     }
 
     inline bool finish_ring(strategy::buffer::result_code code)
@@ -616,7 +668,7 @@ struct buffered_piece_collection
             original_rings.back()
                 = original_ring(clockwise_ring,
                     is_interior, has_interiors,
-                    m_strategy);
+                    m_generation_strategy);
         }
     }
 
@@ -713,7 +765,7 @@ struct buffered_piece_collection
         sectionalizer::apply(monotonic_sections,
             boost::begin(ring) + pc.first_seg_id.segment_index,
             boost::begin(ring) + pc.beyond_last_segment_index,
-            m_strategy,
+            m_generation_strategy,
             ring_id, 10);
     }
 
@@ -887,7 +939,7 @@ struct buffered_piece_collection
 
     inline void handle_colocations()
     {
-        detail::overlay::handle_colocations(m_turns, m_clusters);
+        detail::overlay::handle_colocations(m_turns, m_clusters, m_strategy);
     }
 
     template <typename Visitor>
@@ -945,8 +997,8 @@ struct buffered_piece_collection
         detail::overlay::enrich_turns<false, false, overlay_buffer>(
             m_turns, offsetted_rings, offsetted_rings, m_strategy);
 
-        detail::overlay::get_properties_ahead<false, false>(m_turns, m_clusters, offsetted_rings,
-            offsetted_rings, m_strategy);
+        detail::overlay::prepare_continuations<false, false, overlay_buffer>(
+            m_turns, m_clusters, offsetted_rings, offsetted_rings, m_strategy, implicit_turns{});
     }
 
     // Discards all rings which do have not-OK intersection points only.
@@ -1017,13 +1069,24 @@ struct buffered_piece_collection
     // For a deflate, all rings around inner rings which are untouched
     // (no intersections/turns) and which are OUTSIDE the original should
     // be discarded
-    inline void discard_nonintersecting_deflated_rings()
+    bool negative_ring(Ring const& ring, bool, std::false_type) const
+    {
+        return m_strategy.ring_topology().area_sign(geometry::area(ring, m_strategy)) < 0;
+    }
+
+    bool negative_ring(Ring const& ring, bool reversed, std::true_type) const
+    {
+        auto const order = detail::overlay::ring_topology::calculate_point_order(ring, m_strategy.ring_topology());
+        return order != order_undetermined && (order == geometry::point_order<Ring>::value) == reversed;
+    }
+
+    inline void discard_nonintersecting_deflated_rings(bool reversed)
     {
         for (auto& ring : offsetted_rings)
         {
             if (! ring.has_intersections()
                 && boost::size(ring) > 0u
-                && geometry::area(ring, m_strategy) < 0)
+                && negative_ring(ring, reversed, implicit_turns{}))
             {
                 if (! point_coveredby_original(geometry::range::front(ring)))
                 {
@@ -1082,15 +1145,15 @@ struct buffered_piece_collection
     }
 
     template <typename GeometryOutput, typename OutputIterator>
-    inline OutputIterator assign(OutputIterator out) const
+    inline OutputIterator assign(OutputIterator out, bool reversed) const
     {
-        using area_result_type = typename geometry::area_result
+        using area_result_type = typename detail::overlay::ring_measure_type
             <
                 buffered_ring<Ring>, Strategy
             >::type;
         using properties = detail::overlay::ring_properties
             <
-                point_type, area_result_type
+                turn_point_type, area_result_type
             >;
 
         std::map<ring_identifier, properties> selected;
@@ -1105,7 +1168,8 @@ struct buffered_piece_collection
             if (! ring.has_intersections()
                 && ! ring.is_untouched_outside_original)
             {
-                properties const p = properties(ring, m_strategy);
+                properties p(ring, m_strategy);
+                p.reversed = reversed;
                 if (p.valid)
                 {
                     ring_identifier id(0, enumerated.index, -1);
@@ -1119,6 +1183,7 @@ struct buffered_piece_collection
         {
             auto const& ring = enumerated.value;
             properties p = properties(ring, m_strategy);
+            p.reversed = reversed;
             if (p.valid)
             {
                 ring_identifier id(2, enumerated.index, -1);
@@ -1128,8 +1193,33 @@ struct buffered_piece_collection
 
         detail::overlay::assign_parents<overlay_buffer>(offsetted_rings, traversed_rings,
                 selected, m_strategy);
-        return detail::overlay::add_rings<GeometryOutput>(selected, offsetted_rings, traversed_rings, out,
-                                                          m_strategy);
+        return emit_rings<GeometryOutput>(selected, out, implicit_turns{});
+    }
+
+    template <typename GeometryOutput, typename Selection, typename OutputIterator>
+    OutputIterator emit_rings(Selection const& selected, OutputIterator out, std::false_type) const
+    {
+        return detail::overlay::add_rings<GeometryOutput>(
+            selected, offsetted_rings, traversed_rings, out, m_strategy);
+    }
+
+    template <typename GeometryOutput, typename Selection, typename OutputIterator>
+    OutputIterator emit_rings(Selection const& selected, OutputIterator out, std::true_type) const
+    {
+        using work = typename strategies::relate::services::overlay_output_type<Strategy, GeometryOutput>::type;
+        std::vector<work> polygons;
+        detail::overlay::add_rings<work>(
+            selected, offsetted_rings, traversed_rings, std::back_inserter(polygons), m_strategy);
+        for (auto const& polygon : polygons)
+        {
+            GeometryOutput result;
+            geometry::detail::conversion::convert_output(polygon, result, m_strategy);
+            // Correct rounding can collapse a hole or leave overlapping,
+            // oppositely directed edges. Cancel those without moving vertices.
+            remove_rounded_backtracks(result, m_strategy.side());
+            *out++ = std::move(result);
+        }
+        return out;
     }
 
 };

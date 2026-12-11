@@ -6,16 +6,16 @@
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_POSITION_CODE_HPP
-#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_POSITION_CODE_HPP
+#ifndef BOOST_GEOMETRY_STRATEGIES_DETAIL_POSITION_CODE_HPP
+#define BOOST_GEOMETRY_STRATEGIES_DETAIL_POSITION_CODE_HPP
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
+#include <boost/geometry/strategies/detail/direction_code.hpp>
 
 namespace boost { namespace geometry
 {
 
 #ifndef DOXYGEN_NO_DETAIL
-namespace detail
+namespace strategies { namespace detail
 {
 
 // Position coding of the point with respect to a segment.
@@ -30,10 +30,10 @@ namespace detail
 //        |
 //        1
 //        ^         ^: p1
-template <typename Point, typename SideStrategy>
-int get_position_code(Point const& p1, Point const& p2, Point const& point, SideStrategy const& side_strategy)
+template <typename Point, typename SideStrategy, typename Direction>
+int get_position_code(Point const& p1, Point const& p2, Point const& point,
+                      SideStrategy const& side_strategy, Direction const& direction)
 {
-    using cs_tag = typename SideStrategy::cs_tag;
     auto const side = side_strategy.apply(p1, p2, point);                
     if (side == 1)
     {
@@ -47,7 +47,7 @@ int get_position_code(Point const& p1, Point const& p2, Point const& point, Side
     }
 
     // collinear with [p1..p2]
-    auto const dir_code = direction_code<cs_tag>(p1, p2, point);
+    auto const dir_code = direction(p1, p2, point);
     if (dir_code == -1)
     {
         // collinear, on [p1..p2] or before p1
@@ -63,9 +63,19 @@ int get_position_code(Point const& p1, Point const& p2, Point const& point, Side
     return 0;
 }
 
-} // namespace detail
+template <typename Point, typename SideStrategy>
+int get_position_code(Point const& p1, Point const& p2, Point const& point, SideStrategy const& side_strategy)
+{
+    return get_position_code(p1, p2, point, side_strategy,
+        [](Point const& a, Point const& b, Point const& p)
+        {
+            return direction_code<typename SideStrategy::cs_tag>(a, b, p);
+        });
+}
+
+}} // namespace strategies::detail
 #endif //DOXYGEN_NO_DETAIL
 
 }} // namespace boost::geometry
 
-#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_POSITION_CODE_HPP
+#endif // BOOST_GEOMETRY_STRATEGIES_DETAIL_POSITION_CODE_HPP

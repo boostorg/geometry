@@ -12,6 +12,9 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_TURNS_COMPARE_TURNS_HPP
 
 #include <cstddef>
+#include <algorithm>
+#include <boost/geometry/algorithms/detail/sub_range.hpp>
+#include <boost/geometry/algorithms/detail/overlay/copy_segment_point.hpp>
 #include <functional>
 
 #include <boost/geometry/util/math.hpp>
@@ -26,10 +29,34 @@ namespace detail { namespace turns
 
 // TURNS SORTING AND SEARCHING
 
+
+template <bool Reverse1, bool Reverse2, typename Endpoint, typename A,
+          typename B, typename Point, typename Strategy>
+int compare_on_segment(A const& a, B const& b, segment_identifier const& id,
+                       Point const& left, Point const& right, Strategy const& strategy)
+{
+    Endpoint first, last;
+    geometry::copy_segment_points<Reverse1, Reverse2>(a, b, id, first, last);
+    return strategy.segment_position().apply(first, last, left, right);
+}
+
+template <std::size_t OpId, typename Turn, typename Geometry, typename Strategy>
+int compare_positions(Turn const& a, Turn const& b, Geometry const& geometry, Strategy const& strategy)
+{
+    auto const& id = a.operations[OpId].seg_id;
+    auto const& source = detail::sub_range(geometry, id);
+    using range_type = std::remove_reference_t<decltype(source)>;
+    detail::closed_clockwise_view<range_type, geometry::closure<range_type>::value,
+        geometry::point_order<Geometry>::value> view(source);
+    return strategy.segment_position().apply(range::at(view, id.segment_index),
+        range::at(view, id.segment_index + 1), a.point, b.point);
+}
+
 // sort turns by G1 - source_index == 0 by:
 // seg_id -> fraction -> other_id -> operation
 template
 <
+    typename SegmentTopology,
     typename IdLess = std::less<signed_size_type>,
     int N = 0, int U = 1, int I = 2, int B = 3, int C = 4, int O = 0,
     std::size_t OpId = 0
@@ -85,23 +112,37 @@ struct less_seg_fraction_other_op
     template <typename Turn>
     static inline bool use_fraction(Turn const& left, Turn const& right)
     {
-        return
-            geometry::math::equals(left.operations[OpId].fraction,
-                                   right.operations[OpId].fraction)
-            ?
-            use_other_id(left, right)
-            :
-            (left.operations[OpId].fraction < right.operations[OpId].fraction)
-            ;
+        int const order = SegmentTopology::compare_position(
+            left.operations[OpId].fraction, right.operations[OpId].fraction);
+        return order == 0 ? use_other_id(left, right) : order < 0;
     }
 
-    template <typename Turn>
-    inline bool operator()(Turn const& left, Turn const& right) const
+    template <typename Turn, typename Geometry, typename Strategy>
+    static bool use_position(Turn const& left, Turn const& right, Geometry const&,
+                             Strategy const&, std::true_type)
     {
-        segment_identifier const& sl = left.operations[OpId].seg_id;
-        segment_identifier const& sr = right.operations[OpId].seg_id;
+        return use_fraction(left, right);
+    }
 
-        return sl < sr || ( sl == sr && use_fraction(left, right) );
+    template <typename Turn, typename Geometry, typename Strategy>
+    static bool use_position(Turn const& left, Turn const& right, Geometry const& geometry,
+                             Strategy const& strategy, std::false_type)
+    {
+        int const order = compare_positions<OpId>(left, right, geometry, strategy);
+        return order == 0 ? use_other_id(left, right) : order < 0;
+    }
+
+    template <typename Geometry, typename Strategy>
+    static auto on_geometry(Geometry const& geometry, Strategy const& strategy)
+    {
+        return [&](auto const& left, auto const& right)
+        {
+            auto const& first = left.operations[OpId].seg_id;
+            auto const& second = right.operations[OpId].seg_id;
+            using turn = std::decay_t<decltype(left)>;
+            return first < second || (first == second && use_position(left, right, geometry, strategy,
+                strategies::detail::stores_fraction<typename turn::segment_ratio_type>{}));
+        };
     }
 };
 

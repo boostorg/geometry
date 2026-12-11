@@ -120,10 +120,10 @@ inline void assign_cluster_ids(Turns& turns, Clusters const& clusters)
 }
 
 // Get clusters and assign their ids
-template<typename Turns, typename Clusters>
-inline void handle_colocations(Turns& turns, Clusters& clusters)
+template<typename Turns, typename Clusters, typename Strategy>
+inline void handle_colocations(Turns& turns, Clusters& clusters, Strategy const& strategy)
 {
-    get_clusters(turns, clusters);
+    get_clusters(turns, clusters, strategy.clustering());
     assign_cluster_ids(turns, clusters);
 }
 

@@ -13,7 +13,45 @@
 #ifndef BOOST_GEOMETRY_TEST_CHECK_VALIDITY_HPP
 #define BOOST_GEOMETRY_TEST_CHECK_VALIDITY_HPP
 
+#include <iostream>
+#include <string>
+#include <type_traits>
+#include <boost/multiprecision/cpp_int.hpp>
+#include <boost/geometry/algorithms/convert.hpp>
 #include <boost/geometry/algorithms/is_valid.hpp>
+#include <boost/geometry/geometries/multi_polygon.hpp>
+#include <boost/geometry/geometries/point_xy.hpp>
+#include <boost/geometry/geometries/polygon.hpp>
+#include <boost/geometry/strategies/relate/cartesian.hpp>
+
+namespace bg = boost::geometry;
+
+template <typename Geometry>
+using has_binary_polygon_coordinates = std::integral_constant<bool,
+    std::is_same<bg::tag_t<Geometry>, bg::multi_polygon_tag>::value
+    && bg::dimension<Geometry>::value == 2
+    && std::is_same<bg::cs_tag_t<Geometry>, bg::cartesian_tag>::value
+    && (std::is_same<bg::coordinate_type_t<Geometry>, float>::value
+        || std::is_same<bg::coordinate_type_t<Geometry>, double>::value)>;
+
+template <typename MultiPolygon>
+bool check_binary_polygon_validity(MultiPolygon const& output, std::string& reason, std::true_type)
+{
+    using rational = boost::multiprecision::cpp_rational;
+    using point = bg::model::d2::point_xy<rational>;
+    using polygon = bg::model::polygon<point, bg::point_order<MultiPolygon>::value == bg::clockwise,
+        bg::closure<MultiPolygon>::value == bg::closed>;
+    bg::model::multi_polygon<polygon> exact;
+    // Convert the emitted binary values, not their decimal WKT spellings.
+    bg::convert(output, exact);
+    return bg::is_valid(exact, reason, bg::strategies::relate::cartesian<rational>{});
+}
+
+template <typename Geometry>
+bool check_binary_polygon_validity(Geometry const& output, std::string& reason, std::false_type)
+{
+    return bg::is_valid(output, reason);
+}
 
 template<typename Geometry>
 inline bool is_input_valid(std::string const& case_id, std::string const& subcase,
@@ -39,7 +77,7 @@ inline bool is_output_valid(Geometry const& geometry,
                             bool ignore_validity_on_invalid_input,
                             std::string& message)
 {
-    bool result = bg::is_valid(geometry, message);
+    bool result = check_binary_polygon_validity(geometry, message, has_binary_polygon_coordinates<Geometry>{});
     if (! result && ignore_validity_on_invalid_input)
     {
         if (! is_input_valid(case_id, "a", g1)

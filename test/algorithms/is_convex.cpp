@@ -12,6 +12,7 @@
 // http://www.boost.org/LICENSE_1_0.txt)
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include <boost/geometry/algorithms/is_convex.hpp>
@@ -90,6 +91,15 @@ int test_main(int, char* [])
 {
     test_all<bg::model::d2::point_xy<int> >();
     test_all<bg::model::d2::point_xy<double> >();
+
+#ifdef BOOST_GEOMETRY_DETAIL_HAS_CARTESIAN_EXACT_DEFAULT
+    using point = bg::model::d2::point_xy<std::int_least64_t>;
+    std::int_least64_t const b = std::int_least64_t(1) << 56;
+    // The inward corner disappears if the vertices are rounded to binary64.
+    bg::model::ring<point> const ring{{b, b}, {b, b + 3}, {b + 3, b + 3},
+                                     {b + 2, b + 1}, {b + 3, b}, {b, b}};
+    BOOST_CHECK(!bg::is_convex(ring));
+#endif
 
     return 0;
 }

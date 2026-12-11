@@ -21,7 +21,6 @@
 
 #include <boost/geometry/algorithms/detail/equals/point_point.hpp>
 #include <boost/geometry/algorithms/validity_failure_type.hpp>
-#include <boost/geometry/algorithms/detail/point_is_spike_or_equal.hpp>
 
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/core/point_type.hpp>
@@ -50,6 +49,15 @@ namespace detail { namespace is_valid
 template <typename Range>
 struct has_spikes
 {
+private:
+    template <typename A, typename B, typename C, typename Strategy>
+    static bool is_spike(A const& a, B const& b, C const& c, Strategy const& strategy)
+    {
+        return strategy.side().apply(a, b, c) == 0
+            && strategy.segments().direction(a, b, c) < 1;
+    }
+
+public:
     template <typename Iterator, typename Strategy>
     static inline Iterator find_different_from_first(Iterator first,
                                                      Iterator last,
@@ -79,7 +87,7 @@ struct has_spikes
                                               strategy);
 
         auto next = find_different_from_first(cur, boost::end(view), strategy);
-        if (detail::is_spike_or_equal(*next, *cur, *prev, strategy.side()))
+        if (is_spike(*next, *cur, *prev, strategy))
         {
             return ! visitor.template apply<failure_spikes>(is_linear, *cur);
         }
@@ -121,11 +129,8 @@ struct has_spikes
 
         while (next != end)
         {
-            // Verify spike. TODO: this is a reverse order from expected
-            // in is_spike_or_equal, but this order calls the side
-            // strategy in the way to correctly detect the spikes,
-            // also in geographic cases going over the pole
-            if (detail::is_spike_or_equal(*next, *cur, *prev, strategy.side()))
+            // Use the reverse order to detect spikes going over the pole.
+            if (is_spike(*next, *cur, *prev, strategy))
             {
                 return ! visitor.template apply<failure_spikes>(is_linestring, *cur);
             }

@@ -21,6 +21,8 @@
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/strategies/default_strategy.hpp>
 #include <boost/geometry/strategies/detail.hpp>
+#include <boost/geometry/strategies/detail/cartesian_exact_default.hpp>
+#include <boost/geometry/strategies/detail/operation_binding.hpp>
 #include <boost/geometry/strategies/relate/services.hpp>
 
 
@@ -41,7 +43,11 @@ struct is_simple
     static inline bool apply(Geometry const& geometry,
                              Strategy const& strategy)
     {
-        return dispatch::is_simple<Geometry>::apply(geometry, strategy);
+        return strategies::detail::with_operation_operands(strategy, geometry, geometry,
+            [](auto const& input, auto const&, auto const& bound)
+            {
+                return dispatch::is_simple<Geometry>::apply(input, bound);
+            });
     }
 };
 
@@ -67,13 +73,10 @@ struct is_simple<default_strategy, false>
     static inline bool apply(Geometry const& geometry,
                              default_strategy)
     {
-        // NOTE: Currently the strategy is only used for Linear geometries
-        typedef typename strategies::relate::services::default_strategy
-            <
-                Geometry, Geometry
-            >::type strategy_type;
-
-        return dispatch::is_simple<Geometry>::apply(geometry, strategy_type());
+        namespace exact = detail::cartesian_exact_default;
+        using strategy_type = exact::strategy_t<exact::pair<Geometry, Geometry>::value,
+                                               Geometry, Geometry>;
+        return is_simple<strategy_type>::apply(geometry, strategy_type{});
     }
 };
 

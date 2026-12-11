@@ -26,6 +26,7 @@
 #include <boost/geometry/algorithms/detail/relate/result.hpp>
 
 #include <boost/geometry/policies/compare.hpp>
+#include <boost/geometry/strategies/detail/point_topology.hpp>
 
 namespace boost { namespace geometry
 {
@@ -153,7 +154,7 @@ struct multipoint_multipoint
     template <typename Result, typename Strategy>
     static inline void apply(MultiPoint1 const& multi_point1, MultiPoint2 const& multi_point2,
                              Result & result,
-                             Strategy const& /*strategy*/)
+                             Strategy const& strategy)
     {
         update<exterior, exterior, result_dimension<MultiPoint1>::value>(result);
         if (result.interrupt)
@@ -184,24 +185,24 @@ struct multipoint_multipoint
         // The geometry containing smaller number of points will be analysed first
         if ( boost::size(multi_point1) < boost::size(multi_point2) )
         {
-            search_both<false, Strategy>(multi_point1, multi_point2, result);
+            search_both<false>(multi_point1, multi_point2, result, strategy);
         }
         else
         {
-            search_both<true, Strategy>(multi_point2, multi_point1, result);
+            search_both<true>(multi_point2, multi_point1, result, strategy);
         }
     }
 
     template <bool Transpose, typename Strategy, typename MPt1, typename MPt2, typename Result>
     static inline void search_both(MPt1 const& first_sorted_mpt, MPt2 const& first_iterated_mpt,
-                                   Result & result)
+                                   Result & result, Strategy const& strategy)
     {
         if ( relate::may_update<interior, interior, '0'>(result)
           || relate::may_update<interior, exterior, '0'>(result)
           || relate::may_update<exterior, interior, '0'>(result) )
         {
             // NlogN + MlogN
-            bool const is_disjoint = search<Transpose, Strategy>(first_sorted_mpt, first_iterated_mpt, result);
+            bool const is_disjoint = search<Transpose>(first_sorted_mpt, first_iterated_mpt, result, strategy);
 
             if (is_disjoint || BOOST_GEOMETRY_CONDITION(result.interrupt) )
             {
@@ -214,7 +215,7 @@ struct multipoint_multipoint
           || relate::may_update<exterior, interior, '0'>(result) )
         {
             // MlogM + NlogM
-            search<! Transpose, Strategy>(first_iterated_mpt, first_sorted_mpt, result);
+            search<! Transpose>(first_iterated_mpt, first_sorted_mpt, result, strategy);
         }
     }
 
@@ -225,15 +226,13 @@ struct multipoint_multipoint
               typename Result>
     static inline bool search(SortedMultiPoint const& sorted_mpt,
                               IteratedMultiPoint const& iterated_mpt,
-                              Result & result)
+                              Result & result, Strategy const& strategy)
     {
         // sort points from the 1 MPt
         using point_type = geometry::point_type_t<SortedMultiPoint>;
-        using less_type = geometry::less<void, -1, Strategy>;
-
         std::vector<point_type> points(boost::begin(sorted_mpt), boost::end(sorted_mpt));
 
-        less_type const less = less_type();
+        strategies::detail::point_topology<Strategy> const less(strategy);
         std::sort(points.begin(), points.end(), less);
 
         bool found_inside = false;

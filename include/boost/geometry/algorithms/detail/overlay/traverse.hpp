@@ -14,6 +14,7 @@
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_TRAVERSE_HPP
 
 #include <cstddef>
+#include <type_traits>
 
 #include <boost/range/size.hpp>
 
@@ -44,6 +45,15 @@ template
 >
 class traverse
 {
+    template <typename Traverser, typename Rings>
+    static bool try_crossings(Traverser& traverser, Rings& rings, std::true_type)
+    {
+        return traverser.iterate_crossings(rings);
+    }
+
+    template <typename Traverser, typename Rings>
+    static bool try_crossings(Traverser&, Rings&, std::false_type) { return false; }
+
 public :
     template
     <
@@ -64,8 +74,6 @@ public :
     {
         constexpr operation_type target_operation = operation_from_overlay<OverlayType>::value;
 
-        detect_biconnected_components<target_operation>(turns, clusters);
-
         traverse_graph
             <
                 Reverse1, Reverse2, OverlayType,
@@ -75,7 +83,18 @@ public :
             > traverser(geometry1, geometry2, turns, clusters,
                 intersection_strategy);
 
-        traverser.iterate(rings);
+#if !defined(BOOST_GEOMETRY_NO_SELF_TURNS)
+        using supports_direct_crossings = typename IntersectionStrategy::supports_direct_crossings;
+        using direct_crossings = std::integral_constant<bool,
+            supports_direct_crossings::value
+            && (OverlayType == overlay_union || OverlayType == overlay_intersection
+                || OverlayType == overlay_difference)>;
+        if (!try_crossings(traverser, rings, direct_crossings{}))
+#endif
+        {
+            detect_biconnected_components<target_operation>(turns, clusters);
+            traverser.iterate(rings);
+        }
 
         update_ring_turn_info_map(turn_info_map, turns);
     }

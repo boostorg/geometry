@@ -15,8 +15,8 @@
 
 #include <boost/range/algorithm/reverse.hpp>
 
-#include <boost/geometry/algorithms/convert.hpp>
 #include <boost/geometry/algorithms/num_points.hpp>
+#include <boost/geometry/algorithms/detail/overlay/convert_output.hpp>
 
 #include <boost/geometry/core/exterior_ring.hpp>
 #include <boost/geometry/core/interior_rings.hpp>
@@ -43,16 +43,16 @@ struct convert_ring
 template<>
 struct convert_ring<ring_tag>
 {
-    template<typename Destination, typename Source>
+    template <typename Destination, typename Source, typename Strategy>
     static inline void apply(Destination& destination, Source const& source,
-                bool append, bool reverse)
+                bool append, bool reverse, Strategy const& strategy)
     {
         if (! append)
         {
-            geometry::convert(source, destination);
+            geometry::detail::conversion::convert_output(source, destination, strategy);
             if (reverse)
             {
-                boost::reverse(destination);
+                strategy.reverse_output_range(destination);
             }
         }
     }
@@ -62,16 +62,16 @@ struct convert_ring<ring_tag>
 template<>
 struct convert_ring<polygon_tag>
 {
-    template<typename Destination, typename Source>
+    template <typename Destination, typename Source, typename Strategy>
     static inline void apply(Destination& destination, Source const& source,
-                bool append, bool reverse)
+                bool append, bool reverse, Strategy const& strategy)
     {
         if (! append)
         {
-            geometry::convert(source, exterior_ring(destination));
+            geometry::detail::conversion::convert_output(source, exterior_ring(destination), strategy);
             if (reverse)
             {
-                boost::reverse(exterior_ring(destination));
+                strategy.reverse_output_range(exterior_ring(destination));
             }
         }
         else
@@ -89,10 +89,10 @@ struct convert_ring<polygon_tag>
                 // TODO: resize and .size() and .back() should not be called here
                 interior_rings(destination).resize(
                             interior_rings(destination).size() + 1);
-                geometry::convert(source, interior_rings(destination).back());
+                geometry::detail::conversion::convert_output(source, interior_rings(destination).back(), strategy);
                 if (reverse)
                 {
-                    boost::reverse(interior_rings(destination).back());
+                    strategy.reverse_output_range(interior_rings(destination).back());
                 }
             }
         }

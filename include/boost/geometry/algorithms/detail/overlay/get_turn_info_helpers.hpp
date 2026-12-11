@@ -14,11 +14,11 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURN_INFO_HELPERS_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURN_INFO_HELPERS_HPP
 
-#include <boost/geometry/algorithms/detail/direction_code.hpp>
+#include <boost/geometry/strategies/detail/direction_code.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_info.hpp>
 #include <boost/geometry/core/assert.hpp>
 #include <boost/geometry/policies/relate/intersection_policy.hpp>
-#include <boost/geometry/strategies/intersection_result.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
 
 namespace boost { namespace geometry {
 
@@ -98,7 +98,8 @@ class intersection_info_base
 {
 public:
 
-    using intersection_point_type = segment_intersection_points<TurnPoint>;
+    using intersection_point_type = typename strategies::relate::services::intersection_result_type
+        <UmbrellaStrategy, TurnPoint>::type;
     using intersection_policy_type = policies::relate::segments_intersection_policy
         <
             intersection_point_type
@@ -123,8 +124,8 @@ public:
         , m_range_q(range_q)
         , m_side_calc(range_p, range_q, umbrella_strategy)
         , m_swapped_side_calc(range_q, range_p, umbrella_strategy)
-        , m_result(umbrella_strategy.relate()
-                        .apply(range_p, range_q, intersection_policy_type()))
+        , m_result(umbrella_strategy.segments()
+                        .contacts(range_p, range_q, intersection_policy_type()))
     {}
 
     inline bool p_is_last_segment() const { return m_range_p.is_last_segment(); }
@@ -220,7 +221,8 @@ public:
                 {
                     // qk is collinear with both p1 and p2,
                     // verify if pk goes backwards w.r.t. pi/pj
-                    return direction_code<cs_tag>(base::rpi(), base::rpj(), base::rpk()) == -1;
+                    return m_umbrella_strategy.segments()
+                        .direction(base::rpi(), base::rpj(), base::rpk()) == -1;
                 }
 
                 // qk is at opposite side of p1/p2, therefore
@@ -256,7 +258,8 @@ public:
             {
                 if (pk_q1 == 0)
                 {
-                    return direction_code<cs_tag>(base::rqi(), base::rqj(), base::rqk()) == -1;
+                    return m_umbrella_strategy.segments()
+                        .direction(base::rqi(), base::rqj(), base::rqk()) == -1;
                 }
 
                 return true;

@@ -177,6 +177,11 @@ inline void enrich_assign(Operations& operations, Turns& turns)
                 = static_cast<signed_size_type>(operations[next_index].turn_index);
         op.enriched.travels_to_vertex_index
                 = operations[next_index].subject->seg_id.segment_index;
+        if (!strategies::detail::stores_fraction<typename Turns::value_type::segment_ratio_type>::value)
+        {
+            op.enriched.wraps_same_segment = op.seg_id.segment_index == op.enriched.travels_to_vertex_index
+                && next_index <= index;
+        }
     }
 
 #ifdef BOOST_GEOMETRY_DEBUG_ENRICH

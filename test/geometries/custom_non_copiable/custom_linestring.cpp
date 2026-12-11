@@ -16,6 +16,7 @@
 
 #include "adapt_cnc_container.hpp"
 #include "adapt_cnc_linestring.hpp"
+#include "adapt_cnc_multi_linestring.hpp"
 
 #include <geometry_test_common.hpp>
 
@@ -161,11 +162,7 @@ void test_two()
     BOOST_CHECK_GT(bg::discrete_hausdorff_distance(a, b), 2.0);
     BOOST_CHECK_GT(bg::discrete_frechet_distance(a, b), 2.0);
 
-#if defined(BOOST_GEOMETRY_TODO_SUPPORT_CUSTOM_INTERSECTION_RESULT)
     using result_t = cnc_multi_linestring<cnc_linestring<P>>;
-#else
-    using result_t = boost::geometry::model::multi_linestring<boost::geometry::model::linestring<P>>;
-#endif
 
     auto const intersected = linear_intersection<result_t>(a, b);
     BOOST_CHECK_GT(bg::length(intersected), 1.0);

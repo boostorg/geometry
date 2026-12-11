@@ -16,11 +16,13 @@
 #include <boost/geometry/algorithms/area.hpp>
 #include <boost/geometry/algorithms/union.hpp>
 #include <boost/geometry/geometries/geometries.hpp>
+#include <boost/geometry/strategies/relate/cartesian.hpp>
+#include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 
 #include <limits>
 
-template <typename T>
-void issue_1103()
+template <typename T, typename Strategy>
+void issue_1103(Strategy const& strategy, std::size_t components)
 {
     using point_t = bg::model::d2::point_xy<T>;
     using polygon_t = bg::model::polygon<point_t, true, true>;
@@ -40,17 +42,20 @@ void issue_1103()
     bg::append(poly2, point_t(1, 0));
 
     bg::model::multi_polygon<polygon_t> result;
-    bg::union_(poly1, poly2, result);
+    bg::union_(poly1, poly2, result, strategy);
 
-    // Verify result. Before commit b1bebca the result was empty.
-    BOOST_CHECK_EQUAL(1, static_cast<int>(boost::size(result)));
+    // Before commit b1bebca the tolerance-based result was empty.
+    BOOST_CHECK_EQUAL(boost::size(result), components);
     BOOST_CHECK_CLOSE(2.0, bg::area(result), 0.0001);
 }
 
 int test_main(int, char* [])
 {
-    issue_1103<double>();
-    issue_1103<long double>();
+    bg::strategies::relate::cartesian<> const legacy;
+    issue_1103<double>(legacy, 1);
+    issue_1103<long double>(legacy, 1);
+    // The gap is nonzero in binary64, so exact topology keeps both polygons.
+    issue_1103<double>(bg::strategies::relate::cartesian_exact<double>{}, 2);
 
     return 0;
 }

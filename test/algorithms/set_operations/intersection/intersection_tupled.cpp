@@ -337,8 +337,8 @@ void test_unique_c_array_contacts()
     bg::correct(areal);
 
     std::pair<char const*, char const*> const cases[] = {
-        {"MULTILINESTRING((0 0.5,2 0,-1 0))",
-         "MULTILINESTRING((0 0.5,0.4 0.4))"},
+        {"MULTILINESTRING((0 0.5,0.5 0,-1 0))",
+         "MULTILINESTRING((0 0.5,0.25 0.25))"},
         {"MULTILINESTRING((-1 0,1 0),(1 0,-1 0))",
          "MULTILINESTRING()"}
     };

@@ -10,6 +10,7 @@
 #ifndef BOOST_GEOMETRY_STRATEGIES_BUFFER_SERVICES_HPP
 #define BOOST_GEOMETRY_STRATEGIES_BUFFER_SERVICES_HPP
 
+#include <type_traits>
 
 #include <boost/geometry/core/cs.hpp>
 #include <boost/geometry/core/static_assert.hpp>
@@ -17,6 +18,12 @@
 
 namespace boost { namespace geometry
 {
+
+namespace strategy { namespace buffer
+{
+template <typename NumericType> class distance_symmetric;
+template <typename NumericType> class distance_asymmetric;
+}}
 
 namespace strategies { namespace buffer
 {
@@ -36,8 +43,34 @@ struct default_strategy
         Geometry, CSTag);
 };
 
+template <typename Distance>
+struct is_constant_distance : std::false_type {};
+
+template <typename T>
+struct is_constant_distance<strategy::buffer::distance_symmetric<T>> : std::true_type {};
+
+template <typename T>
+struct is_constant_distance<strategy::buffer::distance_asymmetric<T>> : std::true_type {};
 
 } // namespace services
+
+namespace detail
+{
+
+template <typename Rings, typename Strategy, typename Apply>
+auto with_piece_strategy(Strategy const& strategy, Apply const& apply, int)
+    -> decltype(strategy.template with_buffer_piece_strategy<Rings>(apply))
+{
+    return strategy.template with_buffer_piece_strategy<Rings>(apply);
+}
+
+template <typename Rings, typename Strategy, typename Apply>
+void with_piece_strategy(Strategy const& strategy, Apply const& apply, long)
+{
+    apply(strategy, strategy);
+}
+
+} // namespace detail
 
 }} // namespace strategies::buffer
 

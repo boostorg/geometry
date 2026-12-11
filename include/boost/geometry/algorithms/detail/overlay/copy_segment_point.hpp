@@ -21,12 +21,13 @@
 #include <boost/range/end.hpp>
 #include <boost/range/size.hpp>
 #include <boost/range/value_type.hpp>
+#include <boost/type_traits/make_void.hpp>
+#include <utility>
 
 #include <boost/geometry/algorithms/convert.hpp>
+#include <boost/geometry/views/detail/polygon_ring.hpp>
 #include <boost/geometry/algorithms/detail/signed_size_type.hpp>
 #include <boost/geometry/core/assert.hpp>
-#include <boost/geometry/core/exterior_ring.hpp>
-#include <boost/geometry/core/interior_rings.hpp>
 #include <boost/geometry/core/ring_type.hpp>
 #include <boost/geometry/core/static_assert.hpp>
 #include <boost/geometry/core/tags.hpp>
@@ -54,6 +55,24 @@ inline signed_size_type circular_offset(signed_size_type segment_count, signed_s
     return result;
 }
 
+template <bool Reverse, typename Geometry, typename Identifier, typename Point, typename = void>
+struct copy_source_vertex
+{
+    static bool apply(Geometry const&, Identifier const&, signed_size_type, Point&) { return false; }
+};
+
+template <bool Reverse, typename Geometry, typename Identifier, typename Point>
+struct copy_source_vertex<Reverse, Geometry, Identifier, Point, boost::void_t<decltype(
+    Point::template copy_source_vertex<Reverse>(std::declval<Geometry const&>(),
+        std::declval<Identifier const&>(), std::declval<signed_size_type>(), std::declval<Point&>()))>>
+{
+    static bool apply(Geometry const& geometry, Identifier const& id, signed_size_type offset, Point& point)
+    {
+        Point::template copy_source_vertex<Reverse>(geometry, id, offset, point);
+        return true;
+    }
+};
+
 template <typename Range, bool Reverse, typename SegmentIdentifier, typename PointOut>
 struct copy_segment_point_range
 {
@@ -61,6 +80,9 @@ struct copy_segment_point_range
             SegmentIdentifier const& seg_id, signed_size_type offset,
             PointOut& point)
     {
+        if (copy_source_vertex<Reverse, Range, SegmentIdentifier, PointOut>::apply(range, seg_id, offset, point))
+            return true;
+
         using view_type = detail::closed_clockwise_view
             <
                 Range const,
@@ -89,21 +111,12 @@ struct copy_segment_point_polygon
             SegmentIdentifier const& seg_id, signed_size_type offset,
             PointOut& point)
     {
-        // Call ring-version with the right ring
-        return copy_segment_point_range
-            <
-                geometry::ring_type_t<Polygon>,
-                Reverse,
-                SegmentIdentifier,
-                PointOut
-            >::apply
-                (
-                    seg_id.ring_index < 0
-                        ? geometry::exterior_ring(polygon)
-                        : range::at(geometry::interior_rings(polygon), seg_id.ring_index),
-                    seg_id, offset,
-                    point
-                );
+        return detail::visit_polygon_ring(polygon, seg_id.ring_index, [&](auto const& ring)
+        {
+            using copy = copy_segment_point_range
+                <geometry::ring_type_t<Polygon>, Reverse, SegmentIdentifier, PointOut>;
+            return copy::apply(ring, seg_id, offset, point);
+        });
     }
 };
 
@@ -115,6 +128,8 @@ struct copy_segment_point_box
             SegmentIdentifier const& seg_id, signed_size_type offset,
             PointOut& point)
     {
+        if (copy_source_vertex<Reverse, Box, SegmentIdentifier, PointOut>::apply(box, seg_id, offset, point))
+            return true;
         std::array<point_type_t<Box>, 4> bp;
         assign_box_corners_oriented<Reverse>(box, bp);
 
@@ -122,7 +137,7 @@ struct copy_segment_point_box
         BOOST_GEOMETRY_ASSERT(target >= 0
                            && std::size_t(target) < bp.size());
 
-        point = bp[target];
+        geometry::convert(bp[target], point);
         return true;
     }
 };

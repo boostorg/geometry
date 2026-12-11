@@ -15,6 +15,10 @@
 #ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURN_INFO_HPP
 #define BOOST_GEOMETRY_ALGORITHMS_DETAIL_OVERLAY_GET_TURN_INFO_HPP
 
+#include <array>
+#include <functional>
+#include <type_traits>
+
 #include <boost/core/ignore_unused.hpp>
 #include <boost/throw_exception.hpp>
 
@@ -24,10 +28,11 @@
 #include <boost/geometry/core/exception.hpp>
 
 #include <boost/geometry/algorithms/convert.hpp>
-#include <boost/geometry/algorithms/detail/overlay/get_distance_measure.hpp>
 #include <boost/geometry/algorithms/detail/overlay/turn_info.hpp>
 #include <boost/geometry/algorithms/detail/overlay/get_turn_info_helpers.hpp>
 
+#include <boost/geometry/strategies/detail/distance_measure.hpp>
+#include <boost/geometry/strategies/relate/intersection_types.hpp>
 #include <boost/geometry/util/constexpr.hpp>
 
 
@@ -77,7 +82,21 @@ struct policy_verify_all
     static bool const use_handle_imperfect_touch = true;
 };
 
-using verify_policy_aa = policy_verify_all;
+struct policy_verified_contacts : policy_verify_all
+{
+    static bool const use_side_verification = false;
+    static bool const use_handle_as_touch = false;
+    static bool const use_handle_as_equal = false;
+    static bool const use_handle_imperfect_touch = false;
+};
+
+template <typename Strategy>
+using areal_verify_policy = std::conditional_t
+    <
+        strategies::relate::services::verify_turn_contacts<Strategy>::value,
+        policy_verify_all, policy_verified_contacts
+    >;
+
 using verify_policy_ll = policy_verify_nothing;
 using verify_policy_la = policy_verify_nothing;
 
@@ -123,6 +142,17 @@ struct base_turn_handler
     }
 
     template <typename TurnInfo, typename IntersectionInfo>
+    static inline void assign_fractions(TurnInfo& ti, IntersectionInfo const& info, unsigned int index,
+                                        std::true_type)
+    {
+        ti.operations[0].fraction = info.fractions[index].ra;
+        ti.operations[1].fraction = info.fractions[index].rb;
+    }
+
+    template <typename TurnInfo, typename IntersectionInfo>
+    static inline void assign_fractions(TurnInfo&, IntersectionInfo const&, unsigned int, std::false_type) {}
+
+    template <typename TurnInfo, typename IntersectionInfo>
     static inline void assign_point(TurnInfo& ti,
                 method_type method,
                 IntersectionInfo const& info, unsigned int index)
@@ -132,14 +162,21 @@ struct base_turn_handler
         BOOST_GEOMETRY_ASSERT(index < info.count);
 
         geometry::convert(info.intersections[index], ti.point);
-        ti.operations[0].fraction = info.fractions[index].ra;
-        ti.operations[1].fraction = info.fractions[index].rb;
+        assign_fractions(ti, info, index, strategies::detail::stores_fraction<typename TurnInfo::segment_ratio_type>());
     }
 
     template <typename TurnInfo, typename IntersectionInfo, typename DirInfo>
     static inline void assign_point_and_correct(TurnInfo& ti,
                 method_type method,
                 IntersectionInfo const& info, DirInfo const& dir_info)
+    {
+        assign_point_and_correct(ti, method, info, dir_info,
+            strategies::detail::stores_fraction<typename TurnInfo::segment_ratio_type>());
+    }
+
+    template <typename TurnInfo, typename IntersectionInfo, typename DirInfo>
+    static inline void assign_point_and_correct(TurnInfo& ti, method_type method,
+                IntersectionInfo const& info, DirInfo const& dir_info, std::true_type)
     {
         ti.method = method;
 
@@ -176,32 +213,59 @@ struct base_turn_handler
 #endif
     }
 
-    template <typename IntersectionInfo>
-    static inline unsigned int non_opposite_to_index(IntersectionInfo const& info)
+    template <typename TurnInfo, typename IntersectionInfo, typename DirInfo>
+    static inline void assign_point_and_correct(TurnInfo& ti, method_type method,
+                IntersectionInfo const& info, DirInfo const&, std::false_type)
+    { assign_point(ti, method, info, 0); }
+
+    template <typename TurnInfo, typename IntersectionInfo, typename Range>
+    static inline unsigned int non_opposite_to_index(IntersectionInfo const& info, Range const& range)
+    {
+        return non_opposite_to_index<TurnInfo>(info, range,
+            strategies::detail::stores_fraction<typename TurnInfo::segment_ratio_type>());
+    }
+
+    template <typename TurnInfo, typename IntersectionInfo, typename Range>
+    static inline unsigned int non_opposite_to_index(IntersectionInfo const& info, Range const&, std::true_type)
     {
         return info.fractions[0].rb < info.fractions[1].rb
             ? 1 : 0;
     }
 
-};
-
-template<typename VerifyPolicy>
-struct turn_info_verification_functions
-{
-    template <typename Point1, typename Point2>
-    static inline
-    typename select_coordinate_type<Point1, Point2>::type
-    distance_measure(Point1 const& a, Point2 const& b)
+    template <typename TurnInfo, typename IntersectionInfo, typename Range>
+    static inline unsigned int non_opposite_to_index(IntersectionInfo const& info, Range const& range, std::false_type)
     {
-        // TODO: revise this using comparable distance for various
-        // coordinate systems
-        using coor_t = typename select_coordinate_type<Point1, Point2>::type;
-
-        coor_t const dx = get<0>(a) - get<0>(b);
-        coor_t const dy = get<1>(a) - get<1>(b);
-        return dx * dx + dy * dy;
+        using position = typename TurnInfo::segment_ratio_type;
+        return info.count > 1 && position::compare(range.at(0), range.at(1),
+            info.intersections[0], info.intersections[1]) < 0 ? 1 : 0;
     }
 
+};
+
+template <bool VerifySides>
+struct turn_side_verification;
+
+template <>
+struct turn_side_verification<false>
+{
+    template <std::size_t IndexP, std::size_t IndexQ, typename P, typename Q,
+              typename Strategy, typename Turn>
+    static void both_collinear(P const&, Q const&, Strategy const&,
+                               std::size_t, std::size_t, Turn& turn)
+    {
+        base_turn_handler::both(turn, operation_continue);
+    }
+
+    template <typename P, typename Q, typename Strategy>
+    static int verified_side(int side, P const&, Q const&, Strategy const&, int, int)
+    {
+        return side;
+    }
+};
+
+template <>
+struct turn_side_verification<true>
+{
     template
     <
             std::size_t IndexP,
@@ -211,7 +275,7 @@ struct turn_info_verification_functions
             typename UmbrellaStrategy,
             typename TurnInfo
     >
-    static inline void set_both_verified(
+    static inline void both_collinear(
             UniqueSubRange1 const& range_p,
             UniqueSubRange2 const& range_q,
             UmbrellaStrategy const& umbrella_strategy,
@@ -222,18 +286,19 @@ struct turn_info_verification_functions
         BOOST_GEOMETRY_ASSERT(index_p > 0 && index_p <= 2);
         BOOST_GEOMETRY_ASSERT(index_q > 0 && index_q <= 2);
 
-        using distance_measure_result_type = geometry::coordinate_type_t<decltype(ti.point)>;
+        using distance_measure_result_type = decltype(umbrella_strategy.segments().squared_distance(ti.point, ti.point));
 
         bool const p_in_range = index_p < range_p.size();
         bool const q_in_range = index_q < range_q.size();
         std::array<distance_measure_result_type, 2> distance_measures{};
+        auto const segments = umbrella_strategy.segments();
         if (p_in_range)
         {
-            distance_measures[IndexP] = distance_measure(ti.point, range_p.at(index_p));
+            distance_measures[IndexP] = segments.squared_distance(ti.point, range_p.at(index_p));
         }
         if (q_in_range)
         {
-            distance_measures[IndexQ] = distance_measure(ti.point, range_q.at(index_q));
+            distance_measures[IndexQ] = segments.squared_distance(ti.point, range_q.at(index_q));
         }
 
         if (p_in_range && q_in_range)
@@ -244,12 +309,8 @@ struct turn_info_verification_functions
             bool const p_closer = distance_measures[IndexP] < distance_measures[IndexQ];
             auto const dm
                 = p_closer
-                ? get_distance_measure(range_q.at(index_q - 1),
-                                       range_q.at(index_q), range_p.at(index_p),
-                                       umbrella_strategy)
-                : get_distance_measure(range_p.at(index_p - 1),
-                                       range_p.at(index_p), range_q.at(index_q),
-                                       umbrella_strategy);
+                ? segments.signed_distance(range_q.at(index_q - 1), range_q.at(index_q), range_p.at(index_p))
+                : segments.signed_distance(range_p.at(index_p - 1), range_p.at(index_p), range_q.at(index_q));
 
             if (! dm.is_zero())
             {
@@ -269,65 +330,25 @@ struct turn_info_verification_functions
         base_turn_handler::both(ti, operation_continue);
     }
 
-    template
-    <
-            std::size_t IndexP,
-            std::size_t IndexQ,
-            typename UniqueSubRange1,
-            typename UniqueSubRange2,
-            typename UmbrellaStrategy,
-            typename TurnInfo
-    >
-    static inline void both_collinear(
-            UniqueSubRange1 const& range_p,
-            UniqueSubRange2 const& range_q,
-            UmbrellaStrategy const& umbrella_strategy,
-            std::size_t index_p, std::size_t index_q,
-            TurnInfo& ti)
+    template <typename P, typename Q, typename Strategy>
+    static int verified_side(int side, P const& range_p, Q const& range_q,
+                             Strategy const& umbrella_strategy, int index_p, int index_q)
     {
-        if BOOST_GEOMETRY_CONSTEXPR (VerifyPolicy::use_side_verification)
+        if (side == 0)
         {
-            set_both_verified<IndexP, IndexQ>(range_p, range_q, umbrella_strategy,
-                                              index_p, index_q, ti);
-        }
-        else
-        {
-            base_turn_handler::both(ti, operation_continue);
-        }
-    }
-
-    template
-    <
-        typename UniqueSubRange1,
-        typename UniqueSubRange2,
-        typename UmbrellaStrategy
-    >
-    static inline int verified_side(int side,
-                                    UniqueSubRange1 const& range_p,
-                                    UniqueSubRange2 const& range_q,
-                                    UmbrellaStrategy const& umbrella_strategy,
-                                    int index_p, int index_q)
-    {
-        if BOOST_GEOMETRY_CONSTEXPR (VerifyPolicy::use_side_verification)
-        {
-            if (side == 0)
+            if (index_p >= 1 && range_p.is_last_segment())
             {
-                if (index_p >= 1 && range_p.is_last_segment())
-                {
-                    return 0;
-                }
-                if (index_q >= 2 && range_q.is_last_segment())
-                {
-                    return 0;
-                }
-
-                auto const dm = get_distance_measure(range_p.at(index_p),
-                                                     range_p.at(index_p + 1),
-                                                     range_q.at(index_q),
-                                                     umbrella_strategy);
-                static decltype(dm.measure) const zero = 0;
-                return dm.measure == zero ? 0 : dm.measure > zero ? 1 : -1;
+                return 0;
             }
+            if (index_q >= 2 && range_q.is_last_segment())
+            {
+                return 0;
+            }
+
+            auto const dm = umbrella_strategy.segments()
+                .signed_distance(range_p.at(index_p), range_p.at(index_p + 1), range_q.at(index_q));
+            static decltype(dm.measure) const zero = 0;
+            return dm.measure == zero ? 0 : dm.measure > zero ? 1 : -1;
         }
 
         return side;
@@ -343,75 +364,39 @@ template
 >
 struct touch_interior : public base_turn_handler
 {
-    using fun = turn_info_verification_functions<VerifyPolicy>;
+    using fun = turn_side_verification<VerifyPolicy::use_side_verification>;
+
+    template <typename... Args>
+    static bool handle_as_touch(std::false_type, Args const&...) { return false; }
 
     template
     <
         typename IntersectionInfo,
         typename SideCalculator,
         typename UniqueSubRange1,
-        typename UniqueSubRange2
+        typename UniqueSubRange2,
+        typename Strategy
     >
-    static bool handle_as_touch(IntersectionInfo const& info,
+    static bool handle_as_touch(std::true_type, IntersectionInfo const& info,
                                 SideCalculator const& side,
                                 UniqueSubRange1 const& non_touching_range,
-                                UniqueSubRange2 const& other_range)
+                                UniqueSubRange2 const& other_range,
+                                Strategy const& strategy)
     {
-        if BOOST_GEOMETRY_CONSTEXPR (! VerifyPolicy::use_handle_as_touch)
+        bool const has_k = ! non_touching_range.is_last_segment()
+            && ! other_range.is_last_segment();
+        if (has_k
+            && (same(side.pj_wrt_q1(), side.qj_wrt_p2())
+             || same(side.pj_wrt_q2(), side.qj_wrt_p1())))
         {
+            // At a touch, the touching points (pj and qj) should be collinear
+            // with both other segments. Otherwise the segments may cross or
+            // touch in the middle even though the intersection is near the end.
             return false;
         }
-        else // else prevents unreachable code warning
-        {
-            bool const has_k = ! non_touching_range.is_last_segment()
-                && ! other_range.is_last_segment();
-            if (has_k
-                && (same(side.pj_wrt_q1(), side.qj_wrt_p2())
-                 || same(side.pj_wrt_q2(), side.qj_wrt_p1())))
-            {
-                // At a touch, the touching points (pj and qj) should be collinear
-                // with both other segments.
-                // If that is not the case (both left or both right), it should not be handled as a touch,
-                // (though the intersection point might be close to the end),
-                // because segments might cross each other or touch the other in the middle.
-                return false;
-            }
-
-            //
-            //
-            //                         ^  Q(i)                ^ P(i)
-            //                          \                    /
-            //                           \                  /
-            //                            \                /
-            //                             \              /
-            //                              \            /
-            //                               \          /
-            //                                \        /
-            //                                 \      /
-            //                                  \    /
-            //                                   \  / it is about buffer_rt_r
-            //                  P(k)              v/  they touch here "in the middle", but at the intersection...
-            //                  <---------------->v   there is no follow up IP
-            //                                   /
-            //                                  /
-            //                                 /
-            //                                /
-            //                               /
-            //                              /
-            //                             v Q(k)
-            //
-
-            // Measure where the IP is located. If it is really close to the end,
-            // then there is no space for the next IP (on P(1)/Q(2). A "from"
-            // intersection will be generated, but those are never handled.
-            // Therefore handle it as a normal touch (two segments arrive at the
-            // intersection point). It currently checks for zero, but even a
-            // distance a little bit larger would do.
-            auto const dm = fun::distance_measure(info.intersections[0], non_touching_range.at(1));
-            decltype(dm) const zero = 0;
-            bool const result = math::equals(dm, zero);
-            return result;
-        }
+        // If the IP coincides with the end, there is no room for a follow-up
+        // turn. Treat this as a normal touch with both segments arriving.
+        return strategy.segments().coincident(info.intersections[0], non_touching_range.at(1));
     }
 
     // Index: 0, P is the interior, Q is touching and vice versa
@@ -561,94 +546,86 @@ template
 >
 struct touch : public base_turn_handler
 {
-    using fun = turn_info_verification_functions<VerifyPolicy>;
+    using fun = turn_side_verification<VerifyPolicy::use_side_verification>;
 
     static inline bool between(int side1, int side2, int turn)
     {
         return side1 == side2 && ! opposite(side1, turn);
     }
 
-    template
-    <
-        typename UniqueSubRange1,
-        typename UniqueSubRange2,
-        typename UmbrellaStrategy
-    >
-    static inline bool handle_imperfect_touch(UniqueSubRange1 const& range_p,
-                                              UniqueSubRange2 const& range_q,
-                                              int side_pk_q2,
-                                              UmbrellaStrategy const& umbrella_strategy,
-                                              TurnInfo& ti)
+    template <typename P, typename Q, typename Strategy>
+    static bool handle_imperfect_touch(P const&, Q const&, int, Strategy const&, TurnInfo&, std::false_type)
     {
-        if BOOST_GEOMETRY_CONSTEXPR (! VerifyPolicy::use_handle_imperfect_touch)
+        return false;
+    }
+
+    template <typename P, typename Q, typename Strategy>
+    static bool handle_imperfect_touch(P const& range_p, Q const& range_q, int side_pk_q2,
+                                      Strategy const& umbrella_strategy, TurnInfo& ti, std::true_type)
+    {
+        //  Q
+        //  ^
+        // ||
+        // ||
+        // |^----
+        // >----->P
+        // *            * they touch here (P/Q are (nearly) on top of each other)
+        //
+        // Q continues from where P comes.
+        // P continues from where Q comes
+        // This is often a blocking situation,
+        // unless there are FP issues: there might be a distance
+        // between Pj and Qj, in that case handle it as a union.
+        //
+        // Exaggerated:
+        //  Q
+        //  ^           Q is nearly vertical
+        //   \          but not completely - and still ends above P
+        // |  \qj       In this case it should block P and
+        // |  ^------   set Q to Union
+        // >----->P     qj is LEFT of P1 and pi is LEFT of Q2
+        //              (the other way round is also possible)
+
+        // There are also cases like this:
+        //      P
+        //      ^
+        //      ||
+        //      ||
+        // P----^-----<Q
+        // This code is not for these cases because of the condition opposite(side.pi_wrt_q1(), side.qk_wrt_p2())
+
+        auto has_distance = [&](auto const& r1, auto const& r2) -> bool
         {
-            return false;
-        }
-        else // else prevents unreachable code warning
+            auto const segments = umbrella_strategy.segments();
+            auto const d1 = segments.signed_distance(r1.at(0), r1.at(1), r2.at(1));
+            auto const d2 = segments.signed_distance(r2.at(1), r2.at(2), r1.at(0));
+            return d1.measure > 0 && d2.measure > 0;
+        };
+
+        if (side_pk_q2 == -1 && has_distance(range_p, range_q))
         {
-            //  Q
-            //  ^
-            // ||
-            // ||
-            // |^----
-            // >----->P
-            // *            * they touch here (P/Q are (nearly) on top of each other)
-            //
-            // Q continues from where P comes.
-            // P continues from where Q comes
-            // This is often a blocking situation,
-            // unless there are FP issues: there might be a distance
-            // between Pj and Qj, in that case handle it as a union.
-            //
-            // Exaggerated:
-            //  Q
-            //  ^           Q is nearly vertical
-            //   \          but not completely - and still ends above P
-            // |  \qj       In this case it should block P and
-            // |  ^------   set Q to Union
-            // >----->P     qj is LEFT of P1 and pi is LEFT of Q2
-            //              (the other way round is also possible)
-
-            // There are also cases like this:
-            //      P
-            //      ^
-            //      ||
-            //      ||
-            // P----^-----<Q
-            // This code is not for these cases because of the condition opposite(side.pi_wrt_q1(), side.qk_wrt_p2())
-
-            auto has_distance = [&](auto const& r1, auto const& r2) -> bool
-            {
-                auto const d1 = get_distance_measure(r1.at(0), r1.at(1), r2.at(1), umbrella_strategy);
-                auto const d2 = get_distance_measure(r2.at(1), r2.at(2), r1.at(0), umbrella_strategy);
-                return d1.measure > 0 && d2.measure > 0;
-            };
-
-            if (side_pk_q2 == -1 && has_distance(range_p, range_q))
-            {
-                // Even though there is a touch, Q(j) is left of P1
-                // and P(i) is still left from Q2.
-                // Q continues to the right.
-                // It can continue.
-                ti.operations[0].operation = operation_blocked;
-                // Q turns right -> union (both independent),
-                // Q turns left -> intersection
-                ti.operations[1].operation = operation_union;
-                ti.touch_only = true;
-                return true;
-            }
-
-            if (side_pk_q2 == 1 && has_distance(range_q, range_p))
-            {
-                // Similarly, but the other way round.
-                // Q continues to the left.
-                ti.operations[0].operation = operation_union;
-                ti.operations[1].operation = operation_blocked;
-                ti.touch_only = true;
-                return true;
-            }
-            return false;
+            // Even though there is a touch, Q(j) is left of P1
+            // and P(i) is still left from Q2.
+            // Q continues to the right.
+            // It can continue.
+            ti.operations[0].operation = operation_blocked;
+            // Q turns right -> union (both independent),
+            // Q turns left -> intersection
+            ti.operations[1].operation = operation_union;
+            ti.touch_only = true;
+            return true;
         }
+
+        if (side_pk_q2 == 1 && has_distance(range_q, range_p))
+        {
+            // Similarly, but the other way round.
+            // Q continues to the left.
+            ti.operations[0].operation = operation_union;
+            ti.operations[1].operation = operation_blocked;
+            ti.touch_only = true;
+            return true;
+        }
+        return false;
     }
 
     template
@@ -706,7 +683,8 @@ struct touch : public base_turn_handler
                 if (side_qk_p1 == 0 && side_pk_q1 == 0
                     && has_pk && has_qk
                     && opposite(side.pi_wrt_q1(), side.qk_wrt_p2())
-                    && handle_imperfect_touch(range_p, range_q, side_pk_q2, umbrella_strategy, ti))
+                    && handle_imperfect_touch(range_p, range_q, side_pk_q2, umbrella_strategy, ti,
+                        std::integral_constant<bool, VerifyPolicy::use_handle_imperfect_touch>{}))
                 {
                     // If q continues collinearly (opposite) with p, it should be blocked
                     // but (FP) not if there is just a tiny space in between
@@ -864,7 +842,7 @@ template
 >
 struct equal : public base_turn_handler
 {
-    using fun = turn_info_verification_functions<VerifyPolicy>;
+    using fun = turn_side_verification<VerifyPolicy::use_side_verification>;
 
     template
     <
@@ -884,7 +862,7 @@ struct equal : public base_turn_handler
                 UmbrellaStrategy const& umbrella_strategy)
     {
         // Copy the intersection point in TO direction
-        assign_point(ti, method_equal, info, non_opposite_to_index(info));
+        assign_point(ti, method_equal, info, non_opposite_to_index<TurnInfo>(info, range_q));
 
         bool const has_pk = ! range_p.is_last_segment();
         bool const has_qk = ! range_q.is_last_segment();
@@ -1038,40 +1016,34 @@ template
 >
 struct collinear : public base_turn_handler
 {
-    using fun = turn_info_verification_functions<VerifyPolicy>;
+    template <typename... Args>
+    static bool handle_as_equal(std::false_type, Args const&...) { return false; }
 
     template
     <
         typename IntersectionInfo,
         typename UniqueSubRange1,
         typename UniqueSubRange2,
-        typename DirInfo
+        typename DirInfo,
+        typename Strategy
     >
-    static bool handle_as_equal(IntersectionInfo const& info,
+    static bool handle_as_equal(std::true_type, IntersectionInfo const& info,
                                 UniqueSubRange1 const& range_p,
                                 UniqueSubRange2 const& range_q,
-                                DirInfo const& dir_info)
+                                DirInfo const& dir_info, Strategy const& strategy)
     {
-        if BOOST_GEOMETRY_CONSTEXPR (! VerifyPolicy::use_handle_as_equal)
+        int const arrival_p = dir_info.arrival[0];
+        int const arrival_q = dir_info.arrival[1];
+        if (arrival_p * arrival_q != -1 || info.count != 2)
         {
+            // Code below assumes that either p or q arrives in the other segment.
             return false;
         }
-        else // else prevents unreachable code warning
-        {
-            int const arrival_p = dir_info.arrival[0];
-            int const arrival_q = dir_info.arrival[1];
-            if (arrival_p * arrival_q != -1 || info.count != 2)
-            {
-                // Code below assumes that either p or q arrives in the other segment
-                return false;
-            }
 
-            auto const dm = arrival_p == 1
-                          ? fun::distance_measure(info.intersections[1], range_q.at(1))
-                          : fun::distance_measure(info.intersections[1], range_p.at(1));
-            decltype(dm) const zero = 0;
-            return math::equals(dm, zero);
-        }
+        auto const segments = strategy.segments();
+        return arrival_p == 1
+            ? segments.coincident(info.intersections[1], range_q.at(1))
+            : segments.coincident(info.intersections[1], range_p.at(1));
     }
 
     /*
@@ -1138,7 +1110,7 @@ struct collinear : public base_turn_handler
                 SidePolicy const& side)
     {
         // Copy the intersection point in TO direction
-        assign_point(ti, method_collinear, info, non_opposite_to_index(info));
+        assign_point(ti, method_collinear, info, non_opposite_to_index<TurnInfo>(info, range_q));
 
         int const arrival_p = dir_info.arrival[0];
         // Should not be 0, this is checked before
@@ -1398,6 +1370,11 @@ struct assign_policy_only_start_turns
     static bool const include_start_turn = true;
 };
 
+struct ignore_segment_contacts
+{
+    void operator()(std::size_t) const {}
+};
+
 /*!
     \brief Turn information: intersection point, method, and turn information
     \details Information necessary for traversal phase (a phase
@@ -1421,14 +1398,16 @@ struct get_turn_info
         typename UniqueSubRange2,
         typename TurnInfo,
         typename UmbrellaStrategy,
-        typename OutputIterator
+        typename OutputIterator,
+        typename ContactVisitor = ignore_segment_contacts
     >
     static inline OutputIterator apply(
                 UniqueSubRange1 const& range_p,
                 UniqueSubRange2 const& range_q,
                 TurnInfo const& tp_model,
                 UmbrellaStrategy const& umbrella_strategy,
-                OutputIterator out)
+                OutputIterator out,
+                ContactVisitor const& visit_contacts = {})
     {
         using inters_info = intersection_info
             <
@@ -1438,6 +1417,7 @@ struct get_turn_info
             >;
 
         inters_info inters(range_p, range_q, umbrella_strategy);
+        visit_contacts(inters.i_info().count);
 
         char const method = inters.d_info().how;
 
@@ -1449,6 +1429,7 @@ struct get_turn_info
 
         // Copy, to copy possibly extended fields
         TurnInfo tp = tp_model;
+        using verify_policy_aa = areal_verify_policy<UmbrellaStrategy>;
 
         bool const handle_as_touch_interior = method == 'm';
         bool const handle_as_cross = method == 'i';
@@ -1481,11 +1462,13 @@ struct get_turn_info
         if (handle_as_touch_interior)
         {
             using handler = touch_interior<TurnInfo, verify_policy_aa>;
+            using verify_touch = std::integral_constant<bool, verify_policy_aa::use_handle_as_touch>;
 
             if ( inters.d_info().arrival[1] == 1 )
             {
                 // Q arrives
-                if (handler::handle_as_touch(inters.i_info(), inters.sides(), range_p, range_q))
+                if (handler::handle_as_touch(verify_touch{}, inters.i_info(), inters.sides(),
+                                             range_p, range_q, umbrella_strategy))
                 {
                     handle_as_touch = true;
                 }
@@ -1499,7 +1482,8 @@ struct get_turn_info
             else
             {
                 // P arrives, swap p/q
-                if (handler::handle_as_touch(inters.i_info(), inters.swapped_sides(), range_q, range_p))
+                if (handler::handle_as_touch(verify_touch{}, inters.i_info(), inters.swapped_sides(),
+                                             range_q, range_p, umbrella_strategy))
                 {
                     handle_as_touch = true;
                 }
@@ -1533,8 +1517,10 @@ struct get_turn_info
             if ( ! inters.d_info().opposite )
             {
                 using handler = collinear<TurnInfo, verify_policy_aa>;
+                using verify_equal = std::integral_constant<bool, verify_policy_aa::use_handle_as_equal>;
                 if (inters.d_info().arrival[0] == 0
-                    || handler::handle_as_equal(inters.i_info(), range_p, range_q, inters.d_info()))
+                    || handler::handle_as_equal(verify_equal{}, inters.i_info(),
+                                                range_p, range_q, inters.d_info(), umbrella_strategy))
                 {
                     // Both segments arrive at the second intersection point
                     handle_as_equal = true;

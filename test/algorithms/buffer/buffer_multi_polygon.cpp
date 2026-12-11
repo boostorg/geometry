@@ -13,6 +13,7 @@
 
 #include "test_buffer.hpp"
 #include "buffer_cases.hpp"
+#include <boost/geometry/strategies/relate/cartesian_exact.hpp>
 
 static std::string const simplex
     = "MULTIPOLYGON(((0 1,2 5,5 3,0 1)),((1 1,5 2,5 0,1 1)))";
@@ -440,6 +441,11 @@ void test_all()
     test_one<multi_polygon_type, polygon_type>("triangles424", triangles, join_miter, end_flat, 417.910, 4.24);
     test_one<multi_polygon_type, polygon_type>("triangles425", triangles, join_miter, end_flat, 418.918, 4.25);
     test_one<multi_polygon_type, polygon_type>("triangles426", triangles, join_miter, end_flat, 419.927, 4.26);
+    test_one<multi_polygon_type, polygon_type>("collapsed_hole_near_component",
+            "MULTIPOLYGON(((96 0,96 96,0 96,0 0,96 0),"
+            "(20 60,16 60,24 54,24 51,12 60,12 66,20 60)),"
+            "((-20 52,-19 52,-19 55,-20 55,-20 52)))",
+            bg::strategy::buffer::join_miter(5.0), end_flat, 1, 0, 14940.0, 12.0);
     test_one<multi_polygon_type, polygon_type>("zonethru_10", zonethru, join_miter, end_flat, 96.0000, 1.0);
 
     test_one<multi_polygon_type, polygon_type>("multi_simplex_05", simplex, join_round, end_flat, 23.7030, 0.5);
@@ -757,11 +763,43 @@ void test_all()
     }
 }
 
+void test_exact_miter_buffers()
+{
+    using point = bg::model::d2::point_xy<double>;
+    using multi_polygon = bg::model::multi_polygon<bg::model::polygon<point, false>>;
+    namespace sb = bg::strategy::buffer;
+    struct fixture
+    {
+        std::string const& wkt;
+        std::size_t holes;
+        double area;
+    };
+    fixture const cases[] = {
+        {rt_w4, 1, 57.37}, {rt_w19, 0, 53.7132},
+        {rt_w24, 3, 64.1985}, {rt_w32, 0, 40.6569}
+    };
+    for (auto const& test : cases)
+    {
+        auto input = bg::from_wkt<multi_polygon>(test.wkt);
+        bg::correct(input);
+        multi_polygon out;
+        bg::buffer(input, out, sb::distance_symmetric<double>{1}, sb::side_straight{},
+            sb::join_miter{}, sb::end_flat{}, sb::point_square{},
+            bg::strategies::relate::cartesian_exact<double>{});
+        BOOST_CHECK_EQUAL(out.size(), 1u);
+        BOOST_CHECK_EQUAL(bg::num_interior_rings(out), test.holes);
+        BOOST_CHECK_CLOSE(bg::area(out), test.area, 0.01);
+        std::string reason;
+        BOOST_CHECK_MESSAGE(check_binary_polygon_validity(out, reason, std::true_type{}), reason);
+    }
+}
+
 int test_main(int, char* [])
 {
     BoostGeometryWriteTestConfiguration();
 
     test_all<true, bg::model::point<default_test_type, 2, bg::cs::cartesian> >();
+    test_exact_miter_buffers();
 
 #if ! defined(BOOST_GEOMETRY_TEST_ONLY_ONE_ORDER)
     test_all<false, bg::model::point<default_test_type, 2, bg::cs::cartesian> >();

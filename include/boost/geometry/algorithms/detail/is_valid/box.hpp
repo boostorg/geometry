@@ -22,6 +22,7 @@
 #include <boost/geometry/algorithms/validity_failure_type.hpp>
 #include <boost/geometry/algorithms/detail/is_valid/has_invalid_coordinate.hpp>
 #include <boost/geometry/algorithms/dispatch/is_valid.hpp>
+#include <boost/geometry/views/detail/indexed_point_view.hpp>
 
 
 namespace boost { namespace geometry
@@ -35,22 +36,39 @@ namespace detail { namespace is_valid
 template <typename Box, std::size_t I>
 struct has_valid_corners
 {
-    template <typename VisitPolicy>
-    static inline bool apply(Box const& box, VisitPolicy& visitor)
+private:
+    template <typename Strategy>
+    static auto order(Box const& box, Strategy const& strategy, int)
+        -> decltype(strategy.points().template compare<I-1>(
+            indexed_point_view<Box const, 0>(box), indexed_point_view<Box const, 1>(box)))
     {
-        if (math::equals(geometry::get<geometry::min_corner, I-1>(box),
-                         geometry::get<geometry::max_corner, I-1>(box)))
+        return strategy.points().template compare<I-1>(
+            indexed_point_view<Box const, 0>(box), indexed_point_view<Box const, 1>(box));
+    }
+
+    template <typename Strategy>
+    static int order(Box const& box, Strategy const&, long)
+    {
+        auto const low = geometry::get<min_corner, I-1>(box);
+        auto const high = geometry::get<max_corner, I-1>(box);
+        return math::equals(low, high) ? 0 : low > high ? 1 : -1;
+    }
+
+public:
+    template <typename VisitPolicy, typename Strategy>
+    static inline bool apply(Box const& box, VisitPolicy& visitor, Strategy const& strategy)
+    {
+        int const corner_order = order(box, strategy, 0);
+        if (corner_order == 0)
         {
             return
                 visitor.template apply<failure_wrong_topological_dimension>();
         }
-        else if (geometry::get<geometry::min_corner, I-1>(box)
-                 >
-                 geometry::get<geometry::max_corner, I-1>(box))
+        else if (corner_order > 0)
         {
             return visitor.template apply<failure_wrong_corner_order>();
         }
-        return has_valid_corners<Box, I-1>::apply(box, visitor);
+        return has_valid_corners<Box, I-1>::apply(box, visitor, strategy);
     }
 };
 
@@ -58,8 +76,8 @@ struct has_valid_corners
 template <typename Box>
 struct has_valid_corners<Box, 0>
 {
-    template <typename VisitPolicy>
-    static inline bool apply(Box const&, VisitPolicy& visitor)
+    template <typename VisitPolicy, typename Strategy>
+    static inline bool apply(Box const&, VisitPolicy& visitor, Strategy const&)
     {
         boost::ignore_unused(visitor);
 
@@ -72,12 +90,12 @@ template <typename Box>
 struct is_valid_box
 {
     template <typename VisitPolicy, typename Strategy>
-    static inline bool apply(Box const& box, VisitPolicy& visitor, Strategy const&)
+    static inline bool apply(Box const& box, VisitPolicy& visitor, Strategy const& strategy)
     {
         return
             ! has_invalid_coordinate<Box>::apply(box, visitor)
             &&
-            has_valid_corners<Box, dimension<Box>::value>::apply(box, visitor);
+            has_valid_corners<Box, dimension<Box>::value>::apply(box, visitor, strategy);
     }
 };
 

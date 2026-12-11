@@ -15,6 +15,9 @@
 
 #include "test_is_simple.hpp"
 
+#include <cmath>
+#include <limits>
+
 
 namespace bg = ::boost::geometry;
 
@@ -287,6 +290,25 @@ BOOST_AUTO_TEST_CASE( test_geometry_with_NaN_coordinates_2 )
 
     test_simple(mls, false, false);
 }
+
+#ifdef BOOST_GEOMETRY_DETAIL_HAS_CARTESIAN_EXACT_DEFAULT
+BOOST_AUTO_TEST_CASE( test_exact_cartesian_simplicity )
+{
+    double const next = std::nextafter(1.0, 2.0);
+    double const eps = std::numeric_limits<double>::epsilon();
+    multi_point_type const distinct{{1, 0}, {next, 0}};
+    multi_point_type const duplicate{{1, 0}, {next, 0}, {1, 0}};
+    BOOST_CHECK(bg::is_simple(distinct));
+    BOOST_CHECK(!bg::is_simple(duplicate));
+
+    linestring_type const horizontal{{1, 0}, {2, 0}};
+    linestring_type const crossing{{1, eps}, {next, -2 * eps}};
+    linestring_type const touching{{1, 0}, {next, -2 * eps}};
+    // The crossing's x-coordinate rounds to 1, but it is not an endpoint touch.
+    BOOST_CHECK(!bg::is_simple(multi_linestring_type{horizontal, crossing}));
+    BOOST_CHECK(bg::is_simple(multi_linestring_type{horizontal, touching}));
+}
+#endif
 
 BOOST_AUTO_TEST_CASE( test_is_simple_variant )
 {
