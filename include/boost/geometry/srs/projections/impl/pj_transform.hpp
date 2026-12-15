@@ -471,7 +471,7 @@ inline bool pj_transform(SrcPrj const& srcprj, Par const& srcdefn,
                                              rng );
         if( err == -14 )
             result = false;
-        else
+        else if( err != 0 )
             BOOST_THROW_EXCEPTION( projection_exception(err) );
 
         if( dstdefn.fr_meter != 1.0 )
