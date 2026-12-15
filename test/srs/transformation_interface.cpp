@@ -102,6 +102,17 @@ void test_geometries()
         test::check_geometry(mpoly, "MULTIPOLYGON(((0.322885911738 0.945968454552)))", 0.001);
     }
 
+    {
+        typedef model::point<T, 3, cs::cartesian> xyz;
+        transformation<> tr(proj4(from), proj4("+proj=geocent +ellps=WGS84"));
+        xyz out;
+
+        BOOST_CHECK(tr.forward(xyz(0, 0, 100), out));
+        BOOST_CHECK_EQUAL(bg::get<0>(out), 6378237);
+        BOOST_CHECK_EQUAL(bg::get<1>(out), 0);
+        BOOST_CHECK_EQUAL(bg::get<2>(out), 0);
+    }
+
     /*{
         projPJ pj_from, pj_to;
 
