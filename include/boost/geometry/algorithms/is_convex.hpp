@@ -136,7 +136,8 @@ struct multi_polygon_is_convex
     static inline bool apply(MultiPolygon const& multi_polygon, Strategies const& strategies)
     {
         auto const size = boost::size(multi_polygon);
-        // TODO: this looks wrong, it should only return convex if all its rings are convex
+        // Test the multi-polygon as a whole. Multiple components of a valid
+        // multi-polygon have disconnected interiors, even if each is convex.
         return size == 0 // For consistency with ring_is_convex
             || (size == 1 && polygon_is_convex::apply(range::front(multi_polygon), strategies));
     }
@@ -314,7 +315,15 @@ struct is_convex<Geometry, geometry_collection_tag>
 
 } // namespace resolve_dynamic
 
-// TODO: documentation / qbk
+/*!
+\brief \brief_check{is convex}
+\ingroup is_convex
+\tparam Geometry \tparam_geometry
+\param geometry \param_geometry
+\return \return_check{is convex}
+
+\qbk{[include reference/algorithms/is_convex.qbk]}
+*/
 template<typename Geometry>
 inline bool is_convex(Geometry const& geometry)
 {
@@ -324,7 +333,18 @@ inline bool is_convex(Geometry const& geometry)
             >::apply(geometry, geometry::default_strategy());
 }
 
-// TODO: documentation / qbk
+/*!
+\brief \brief_check{is convex}
+\ingroup is_convex
+\tparam Geometry \tparam_geometry
+\tparam Strategy \tparam_strategy{Is_convex}
+\param geometry \param_geometry
+\param strategy \param_strategy{is_convex}
+\return \return_check{is convex}
+
+\qbk{distinguish,with strategy}
+\qbk{[include reference/algorithms/is_convex.qbk]}
+*/
 template<typename Geometry, typename Strategy>
 inline bool is_convex(Geometry const& geometry, Strategy const& strategy)
 {

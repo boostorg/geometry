@@ -39,6 +39,7 @@ foreach(item IN ITEMS
     intersection_ls_ls_point
     intersection_segment
     intersects_linestring
+    is_convex
     is_simple
     is_valid
     is_valid_failure
