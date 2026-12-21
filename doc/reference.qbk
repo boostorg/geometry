@@ -164,6 +164,10 @@
 [include generated/intersects.qbk]
 [endsect]
 
+[section:is_convex is_convex]
+[include generated/is_convex.qbk]
+[endsect]
+
 [include generated/is_empty.qbk]
 
 [section:is_simple is_simple]

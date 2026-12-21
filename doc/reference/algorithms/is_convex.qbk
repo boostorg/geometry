@@ -1,0 +1,26 @@
+[/============================================================================
+  Boost.Geometry (aka GGL, Generic Geometry Library)
+
+  Use, modification and distribution is subject to the Boost Software License,
+  Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt)
+=============================================================================/]
+
+[heading Behaviour]
+
+A polygon is convex if its exterior ring is convex and it has no interior
+rings. The algorithm assumes valid input. Use [link geometry.reference.algorithms.is_valid is_valid]
+to check validity separately.
+
+For a multi-polygon, the test applies to the entire geometry. An empty
+multi-polygon returns `true`. A multi-polygon with one polygon returns
+the result for that polygon. With two or more polygons the result is
+`false`, even if every polygon is convex. To check each polygon
+individually, call `is_convex` on each element.
+
+[heading Example]
+[is_convex]
+[is_convex_output]
+
+[heading See also]
+* [link geometry.reference.algorithms.convex_hull convex_hull]
