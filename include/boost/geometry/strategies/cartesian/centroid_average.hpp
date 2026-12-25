@@ -28,7 +28,11 @@
 #include <boost/geometry/arithmetic/arithmetic.hpp>
 #include <boost/geometry/core/coordinate_type.hpp>
 #include <boost/geometry/core/point_type.hpp>
+#include <boost/geometry/geometries/point.hpp>
 #include <boost/geometry/strategies/centroid.hpp>
+#include <boost/geometry/util/algorithm.hpp>
+#include <boost/geometry/util/numeric_cast.hpp>
+#include <boost/geometry/util/promote_integral.hpp>
 
 
 namespace boost { namespace geometry
@@ -56,8 +60,21 @@ private :
     class sum
     {
         friend class average;
+
+        // Sum integer coordinates in a wider type, so the sum can't overflow.
+        using calc_t = typename promote_integral
+            <
+                coordinate_type_t<ResultPoint>
+            >::type;
+        using work_point = model::point
+            <
+                calc_t,
+                dimension<ResultPoint>::value,
+                cs::cartesian
+            >;
+
         signed_size_type count;
-        ResultPoint centroid;
+        work_point centroid;
 
     public :
         inline sum()
@@ -86,14 +103,21 @@ public :
     static inline bool result(sum<GeometryPoint, ResultPoint> const& state,
                               ResultPoint& centroid)
     {
-        centroid = state.centroid;
+        using state_t = sum<GeometryPoint, ResultPoint>;
+        using calc_t = typename state_t::calc_t;
+        using coord_t = coordinate_type_t<ResultPoint>;
+
+        typename state_t::work_point mean = state.centroid;
         if ( state.count > 0 )
         {
-            using coord_t = coordinate_type_t<ResultPoint>;
-            divide_value(centroid, static_cast<coord_t>(state.count));
-            return true;
+            divide_value(mean, static_cast<calc_t>(state.count));
         }
-        return false;
+        geometry::detail::for_each_dimension<ResultPoint>([&](auto dimension)
+        {
+            set<dimension>(centroid,
+                util::numeric_cast<coord_t>(get<dimension>(mean)));
+        });
+        return state.count > 0;
     }
 
 };
