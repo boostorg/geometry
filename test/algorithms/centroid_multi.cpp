@@ -177,12 +177,42 @@ void test_empty()
 }
 
 
+// https://github.com/boostorg/geometry/issues/512
+// The coordinate sums don't fit in the coordinate type.
+template <typename P>
+void test_large_integer_multi_point(std::string const& wkt,
+        typename bg::coordinate_type<P>::type x,
+        typename bg::coordinate_type<P>::type y)
+{
+    bg::model::multi_point<P> mp;
+    bg::read_wkt(wkt, mp);
+    P c;
+    bg::centroid(mp, c);
+    BOOST_CHECK_EQUAL(bg::get<0>(c), x);
+    BOOST_CHECK_EQUAL(bg::get<1>(c), y);
+}
+
+
 
 int test_main(int, char* [])
 {
     test_2d<bg::model::d2::point_xy<float> >();
     test_2d<bg::model::d2::point_xy<double> >();
     test_2d<bg::model::d2::point_xy<long int> >(true);
+
+    test_large_integer_multi_point<bg::model::d2::point_xy<int> >(
+        "MULTIPOINT((989466522 789595328),(989472652 789598701),(989481089 789595346),"
+        "(989484158 789593666),(989484932 789586937),(989482640 789580203),"
+        "(989478814 789574309),(989471911 789576825),(989466522 789595328))",
+        989476582, 789588515);
+#if defined(BOOST_HAS_INT128) && defined(BOOST_GEOMETRY_ENABLE_INT128)
+    // 64-bit coordinates are only promoted with this macro
+    test_large_integer_multi_point<bg::model::d2::point_xy<long long> >(
+        "MULTIPOINT((4000000000000000000 -4000000000000000000),"
+        "(4000000000000000002 -4000000000000000002),"
+        "(4000000000000000004 -4000000000000000004))",
+        4000000000000000002LL, -4000000000000000002LL);
+#endif
     //test_2d<bg::model::d2::point_xy<long long> >(true);
     //test_2d<bg::model::d2::point_xy<long double> >();
 
