@@ -103,8 +103,22 @@ void test_all()
     test_meridian<P, P, vincenty_formula>();
 }
 
+void test_karney_distance()
+{
+    using point = bg::model::point<double, 2, bg::cs::geographic<bg::degree>>;
+    bg::strategy::distance::karney<stype> const strategy;
+
+    // Issue #1465. WGS84 distances in metres from GeographicLib.
+    BOOST_CHECK_CLOSE(strategy.apply(point(4.19132, 51.1189), point(4.1005, 51.106)),
+                      6519.839481454, 1e-8);
+    BOOST_CHECK_CLOSE(strategy.apply(point(0.0, 41.306061250198),
+                                     point(100.88904290879073, -52.570275453324655)),
+                      14174344.4466144, 1e-8);
+}
+
 int test_main(int, char* [])
 {
+    test_karney_distance();
     test_all<bg::model::point<double, 2, bg::cs::geographic<bg::degree> > >();
     test_all<bg::model::point<float, 2, bg::cs::geographic<bg::degree> > >();
     test_all<bg::model::point<int, 2, bg::cs::geographic<bg::degree> > >();
